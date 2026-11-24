@@ -4055,7 +4055,7 @@
               "succeeded",
               "failed"
             ],
-            "description": "State of the webhook delivery. Not applicable if webhook_url was not provided."
+            "description": "State of the webhook delivery. Not applicable if webhook_url was not provided, or names a reserved example domain such as example.com, which webhooks are never sent to."
           },
           "request_xml": {
             "type": "string",
@@ -4292,7 +4292,7 @@
             "type": "string",
             "format": "uri",
             "example": "https://your-webhook-url.com/endpoint",
-            "description": "Optional absolute http or https URL to receive a webhook when the request is completed. It may not contain a username or password, and in production it may not point at localhost or a private, loopback or link-local address. A `qube listen` URL must be one of this app's.",
+            "description": "Optional absolute http or https URL to receive a webhook when the request is completed. It may not contain a username or password, and in production it may not point at localhost or a private, loopback or link-local address. A `qube listen` URL must be one of this app's. Nothing is ever sent to a reserved example domain such as example.com.",
             "maxLength": 2048
           }
         }
@@ -4346,7 +4346,7 @@
       "webhook_url": {
         "type": "string",
         "format": "uri",
-        "description": "Optional absolute http or https URL to receive a webhook when the request is completed. It may not contain a username or password, and in production it may not point at localhost or a private, loopback or link-local address. A `qube listen` URL must be one of this app's.",
+        "description": "Optional absolute http or https URL to receive a webhook when the request is completed. It may not contain a username or password, and in production it may not point at localhost or a private, loopback or link-local address. A `qube listen` URL must be one of this app's. Nothing is ever sent to a reserved example domain such as example.com.",
         "maxLength": 2048
       },
       "Error": {

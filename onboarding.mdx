@@ -116,12 +116,13 @@ import { Request } from "/snippets/request.jsx";
     ```
 
     Find the account by `connection.id`, the id you saved. The same URL hears the rest of the connection's
-    events ([Connection events](/webhooks#connection-events) has all four):
+    events ([Connection events](/webhooks#connection-events) has them all):
 
     | Event | What happened | What your app does |
     | --- | --- | --- |
     | `connection.connected` | The Web Connector checked in for the first time. | Marks the account connected. |
     | `connection.setup_cancelled` | Your customer chose "Cancel setup" on the onboarding page. | Offers the button again. |
+    | `connection.company_file_changed` | Your customer chose "Use a different company file" on the onboarding page. | Drops the QuickBooks ids stored for the connection, and waits for QuickBooks again. |
     | `connection.stalled` | Your requests have waited too long, say on a computer that's off, or with QuickBooks closed when the app wasn't allowed to start it. | Tells your customer what to do. |
     | `connection.resumed` | After a stall, they're being taken again. | Clears that. |
 
@@ -274,6 +275,34 @@ Choosing it changes the connection's password at once, so the old Web Connector 
 ("Invalid password for username"). Until the new setup is done, requests wait and `last_connected_at` stays
 at the old entry's last check-in. When the new entry checks in, the `webhook_url` hears `connection.connected`
 again, with `connection.setup` set to `again`.
+
+### Using a different company file
+
+A connection stays with the first company file the Web Connector opens for it: a request from another file
+waits as <Badge color="orange">`retryable`</Badge>, with a `user_message` saying so. When your customer
+really is moving to another file (a new file after a year-end rebuild, a restored copy, a file renamed or moved, or the wrong file
+picked at setup), the same onboarding link offers **Use a different company file** beside **Set up
+again**. The connection's `links.company_file` opens that page directly, so show it beside a mismatch's
+`user_message`. It carries the onboarding link's token, so it expires with it, and
+[regenerating the onboarding URL](/api-reference/v2/connections/regenerate-the-onboarding-url) renews both.
+It's `null` for a `simulated` connection.
+
+The page shows your customer the company file in use and the work you still have waiting for it: requests
+waiting to be sent, requests the Web Connector is sending now, and live workflow runs, those QuickBooks can still finish apart from those waiting for
+an answer from your app. They can let it finish first, keeping that file open in QuickBooks with the Web
+Connector running while the page counts down, or switch now. With nothing waiting, it just asks them to
+confirm.
+
+Switching does what **Set up again** does, and the connection also forgets its company file: the first
+request after the new setup learns the one that's open. It:
+
+- sends `connection.company_file_changed` to the connection's `webhook_url`. The QuickBooks ids you stored
+  for the connection (`list_id`, `txn_id`, `edit_sequence`) are the old file's and mean nothing on the new
+  one, so drop them, or set them aside, and match your records again by name;
+- ends your requests still waiting with `error`, each with its webhook, and cancels the connection's live
+  workflow runs (`workflow_run.cancelled`). They were written for the old file. Requests the Web Connector
+  had already taken finish there if it sends them; any it stops without sending end with `error` too;
+- sends `connection.connected`, with `connection.setup` set to `again`, once the new setup checks in.
 
 ## When a customer leaves
 

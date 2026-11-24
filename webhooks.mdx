@@ -558,6 +558,13 @@ one `v1=` per secret, so you can rotate without dropping a delivery:
 </Note>
 
 <Note>
+  **Nothing is sent to example.com.** A `webhook_url` on a reserved example domain (`example.com`,
+  `example.org`, `example.net`, or a `.example`, `.test` or `.invalid` host), like the one in these
+  docs' samples, is accepted, but no webhook ever goes to it: its `webhook_state` stays
+  `not_applicable`, and nobody is emailed. Use your own endpoint to receive them.
+</Note>
+
+<Note>
   **A delivery that's out of date stops.** A run's `workflow_run.awaiting_input` isn't retried once
   the question is answered or the run has ended, and a connection's event isn't once a newer one has
   been sent: the newer webhook says where things stand. Nobody is emailed about these.
@@ -706,8 +713,9 @@ connection. It's signed the same way, needs the same quick `2xx` and is retried 
 
 | `event` | What happened | What to do |
 | --- | --- | --- |
-| `connection.connected` | The Web Connector checked in for the first time (`connection.setup` is `first`), or for the first time since your customer chose **Set up again** (`again`). | **Start syncing.** Mark the account connected. |
+| `connection.connected` | The Web Connector checked in for the first time (`connection.setup` is `first`), or for the first time since your customer chose **Set up again** or **Use a different company file** (`again`). | **Start syncing.** Mark the account connected. |
 | `connection.setup_cancelled` | Your customer chose **Cancel setup** on the setup page. The connection is unchanged, and its onboarding link still works. | **Offer to connect again.** |
+| `connection.company_file_changed` | Your customer chose **Use a different company file** (from the setup page, or the connection's `links.company_file`), to connect this connection to another QuickBooks company file. Your requests that were still waiting ended in `error` (each with its webhook) and its live workflow runs were cancelled; requests the Web Connector had already taken finish on the old file, or end in `error` if it stops without sending them. `connection.connected` follows once the new setup checks in. The event never carries the file's path. | **Drop the QuickBooks ids you stored for this connection** (`list_id`, `txn_id`, `edit_sequence`): they're the old file's. Show the account as waiting for QuickBooks, and match your records again by name once it's connected. |
 | `connection.stalled` | One of your requests has waited too long to be taken, and `connection.stall_reason` says why: `not_checking_in` (the Web Connector hasn't checked in when it was due, by the longer of 15 minutes and twice its schedule) or `quickbooks_unavailable` (it is checking in but can't reach QuickBooks, and your request has waited that long since you queued it). `connection.waiting` says how many are waiting and since when, and `connection.expected_check_in_at` when the Web Connector was due. | **Tell your customer**, by the reason. `not_checking_in`: turn on the QuickBooks computer and check the Web Connector. `quickbooks_unavailable`: open QuickBooks with the company file. |
 | `connection.resumed` | A stalled connection's requests are being taken again. It only ever follows a `connection.stalled`, whose time is `connection.stalled_at`. | **Clear the warning.** |
 

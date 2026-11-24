@@ -399,7 +399,9 @@ a `txn_id` within one transaction type: two of your customers' files can hold th
 and a copy of a file (a restored backup, a test copy) holds every one the same. So when your app keeps its
 own table of QuickBooks records, find each row by the connection, the kind and the id together: never by the
 id alone, and not by your customer's account either, since a customer who connects another company file gets a
-new connection.
+new connection. A customer can also move a connection to another file from its onboarding page: its
+[`connection.company_file_changed`](/webhooks#connection-events) says the ids you stored for it are the old
+file's, so drop them and match again by name.
 
 If QuickBooks saved the record but left something out, such as a field this QuickBooks doesn't support, the
 answer is still a success, with `response_json.warning` saying what. See

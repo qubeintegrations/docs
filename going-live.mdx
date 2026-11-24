@@ -54,8 +54,9 @@ Your code doesn't change between the two. The API key, the webhook secret and th
   <Step title="Finish your onboarding flow">
     Set each connection's `webhook_url`, and handle its events: `connection.connected` marks the account
     connected, `connection.setup_cancelled` offers the button again, and `connection.stalled` and
-    `connection.resumed` tell your customer when their Web Connector has stopped and started again.
-    [Connect your customers](/onboarding).
+    `connection.resumed` tell your customer when their Web Connector has stopped and started again, and
+    `connection.company_file_changed` drops the QuickBooks ids stored for a connection moved to another
+    company file. [Connect your customers](/onboarding).
   </Step>
   <Step title="Audit your code">
     Have your coding agent check your integration against every rule on the
