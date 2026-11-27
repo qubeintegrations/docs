@@ -486,9 +486,8 @@ In the dashboard, open **Workflows** and clone any template into your sandbox ap
 
 A run reports to the `webhook_url` it was started with, and sends nothing if it was started without one.
 The QuickBooks requests it sends are ordinary queued requests, visible in the dashboard, but they **don't**
-send webhooks of their own: the run's events are the whole story. They're signed like every other QuBe
-Sync webhook ([verify them](/webhooks#securing-your-endpoints)), and your endpoint answers the same way:
-any `2xx` within 5 seconds.
+send webhooks of their own: the run's events are the whole story. Your endpoint answers them as it does
+any QuBe Sync webhook: any `2xx` within 5 seconds.
 
 <CardGroup cols={3}>
   <Card title="You start it" icon="play">

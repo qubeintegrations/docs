@@ -91,7 +91,7 @@ import { Request } from "/snippets/request.jsx";
   </Step>
   <Step title="Know when they're connected">
     When the Web Connector checks in for the first time, QuBe Sync POSTs `connection.connected` to the
-    connection's `webhook_url`, signed like every other webhook. That's your signal to mark the account
+    connection's `webhook_url`. That's your signal to mark the account
     connected and start syncing.
 
     ```json connection.connected
@@ -122,7 +122,7 @@ import { Request } from "/snippets/request.jsx";
     | --- | --- | --- |
     | `connection.connected` | The Web Connector checked in for the first time. | Marks the account connected. |
     | `connection.setup_cancelled` | Your customer chose "Cancel setup" on the onboarding page. | Offers the button again. |
-    | `connection.company_file_changed` | Your customer chose "Use a different company file" on the onboarding page. | Drops the QuickBooks ids stored for the connection, and waits for QuickBooks again. |
+    | `connection.company_file_changed` | Your customer chose "Use a different company file" on the onboarding page. | Sets aside the QuickBooks ids stored for the connection, waits for QuickBooks again, then checks them on the new file. |
     | `connection.stalled` | Your requests have waited too long, say on a computer that's off, or with QuickBooks closed when the app wasn't allowed to start it. | Tells your customer what to do. |
     | `connection.resumed` | After a stall, they're being taken again. | Clears that. |
 
@@ -282,23 +282,24 @@ A connection stays with the first company file the Web Connector opens for it: a
 waits as <Badge color="orange">`retryable`</Badge>, with a `user_message` saying so. When your customer
 really is moving to another file (a new file after a year-end rebuild, a restored copy, a file renamed or moved, or the wrong file
 picked at setup), the same onboarding link offers **Use a different company file** beside **Set up
-again**. The connection's `links.company_file` opens that page directly, so show it beside a mismatch's
-`user_message`. It carries the onboarding link's token, so it expires with it, and
+again**. The connection's `links.company_file` opens that page directly. It carries the onboarding link's token, so it expires with it, and
 [regenerating the onboarding URL](/api-reference/v2/connections/regenerate-the-onboarding-url) renews both.
 It's `null` for a `simulated` connection.
 
-The page shows your customer the company file in use and the work you still have waiting for it: requests
-waiting to be sent, requests the Web Connector is sending now, and live workflow runs, those QuickBooks can still finish apart from those waiting for
-an answer from your app. They can let it finish first, keeping that file open in QuickBooks with the Web
-Connector running while the page counts down, or switch now. With nothing waiting, it just asks them to
-confirm.
+The page shows any pending work on the old company file and lets them wait for it to finish or switch
+immediately.
+
+Make sure your connection has a `webhook_url` so it will be notified about the changes.
 
 Switching does what **Set up again** does, and the connection also forgets its company file: the first
 request after the new setup learns the one that's open. It:
 
 - sends `connection.company_file_changed` to the connection's `webhook_url`. The QuickBooks ids you stored
-  for the connection (`list_id`, `txn_id`, `edit_sequence`) are the old file's and mean nothing on the new
-  one, so drop them, or set them aside, and match your records again by name;
+  for the connection (`list_id`, `txn_id`, `edit_sequence`) are the old file's, so stop using them. The new
+  file is often the same company, renamed, moved or copied, and keeps most of them: once the connection is
+  connected again, query the new file by those ids, keep each it finds under the same name (with its new
+  `edit_sequence`), ask your customer about each it finds under another name, and treat the rest as
+  not in QuickBooks;
 - ends your requests still waiting with `error`, each with its webhook, and cancels the connection's live
   workflow runs (`workflow_run.cancelled`). They were written for the old file. Requests the Web Connector
   had already taken finish there if it sends them; any it stops without sending end with `error` too;

@@ -185,8 +185,7 @@ onboarding link still works, so Connect can take them back to the same one. See
 <Badge color="orange">Major</Badge> Applies when the app connects its customers' QuickBooks (it
 creates connections).
 
-**Keep the connection's onboarding link within your customer's reach after it's connected, and show
-its `links.company_file` beside a request's `user_message` that says another company file is open.**
+**Keep the connection's onboarding link within your customer's reach after it's connected.**
 
 The onboarding link is where your customer sets the connection up again (QuickBooks moved to another
 computer, the Web Connector entry removed) or moves it to another company file (Use a different
@@ -542,8 +541,8 @@ vendors, employees and other names share one; every item type shares another), a
 one transaction type: two of your customers' files can hold the same one, and a copy of a file (a
 restored backup, a test copy) holds every one the same. A customer who moves a connection to another
 company file (Use a different company file, on its setup page) keeps the connection, and its
-`connection.company_file_changed` says every id stored for it now belongs to a file the connection
-no longer reaches: nothing from the old file may match the new one. See
+`connection.company_file_changed` says every id stored for it came from a file the connection no
+longer reaches: none may be used on the new file until it has been checked there. See
 [Create](/making-requests#create), [Sending your app data](/workflows#sending-your-app-data) and
 [Connection events](/webhooks#connection-events).
 
@@ -557,23 +556,26 @@ find the record again.**
 
 On another connection the same id is another company file's record, or none: an invoice can land on
 the wrong customer, or be refused with 3140. After a customer connects another company file, as a
-new connection or on the same one (`connection.company_file_changed`), their old rows' ids mean
-nothing there. See [Create](/making-requests#create).
+new connection or on the same one (`connection.company_file_changed`), their old rows' ids are the
+old file's until a check on the new one keeps them. See [Create](/making-requests#create).
 
 ### `company-file-changed-handled`
 
 <Badge color="red">Critical</Badge> Applies when the app takes connection events and stores
 QuickBooks ids (`list_id`, `txn_id`, `edit_sequence`).
 
-**On `connection.company_file_changed`, drop or set aside every QuickBooks id and `edit_sequence`
-stored for that connection, and show the connection as being set up again until
-`connection.connected` arrives.**
+**On `connection.company_file_changed`, stop using every QuickBooks id and `edit_sequence` stored
+for that connection: set them aside rather than deleting them, check each against the new file after
+the next `connection.connected`, and keep the ones it finds there under the same name. Show the
+connection as being set up again until `connection.connected` arrives.**
 
 Your customer moved the connection to another company file (Use a different company file, on its
 onboarding link). The connection id stays the same, so ids keyed by connection still look valid, but
-they are the old file's: on the new one each names another record, or none. A copy of a file (a
-restored backup, a year-end rebuild) holds the same ids for records that may since have changed, so
-they can match the wrong record without any error. See
+they are the old file's. Often the new file is the same company (renamed, moved, restored from a
+backup or copied to another computer) and nearly every id still names the same record; sometimes
+it's another company, where each names another record or none. Only a check on the new file tells
+them apart: used unchecked, an id can update the wrong record without any error, and deleted
+outright, every record has to be matched again by name, and the ones renamed since can't be. See
 [Connection events](/webhooks#connection-events) and
 [Using a different company file](/onboarding#using-a-different-company-file).
 
@@ -581,8 +583,9 @@ they can match the wrong record without any error. See
 
 <Badge color="orange">Major</Badge> Applies when the app sends records to QuickBooks.
 
-**After a company file change, match each record again by name before adding it, and send past
-transactions to the new file only when your customer asks for them.**
+**After a company file change, match each record whose old id didn't check out on the new file by
+name before adding it, and send past transactions to the new file only when your customer asks for
+them.**
 
 The new file is often a copy of the old one (a restored backup, a year-end rebuild, the file renamed
 or moved), so it already holds your customers, items and transactions under the same names. Adding

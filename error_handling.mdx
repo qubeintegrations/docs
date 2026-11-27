@@ -378,6 +378,16 @@ Both carry a `code` to branch on:
 
 A body matching can't take is a `422` too, field by field, such as `{"errors": {"kind": ["must be one of: ..."]}}`.
 
+## When your API key is refused
+
+A call without a usable API key gets a `401` with the plain-text body `Unauthorized` and a
+`WWW-Authenticate` header, not JSON. That's a key that was never sent, one that doesn't exist or
+was expired, or the key of an app or organization QuBe Sync has suspended. A suspended account
+keeps its data, but its keys are refused and its connections get no work until we lift the
+suspension. If your key is right and still refused, email support@qubesync.com.
+
+A `qube` CLI session acting on a suspended app gets a `403` with the code `suspended`.
+
 ## When a connection is refused
 
 A production app can't have connections, of any type, until your organization has billing. Creating one,

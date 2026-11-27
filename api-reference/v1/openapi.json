@@ -4350,7 +4350,7 @@
         "maxLength": 2048
       },
       "Error": {
-        "description": "What a refused request answers with. The one key is errors, and its shape says what went wrong: a sentence when the endpoint explains the refusal in words (a parameter the operation does not take, a key already taken, a run that has already ended); an object with detail, and a code when there is one, when the request named nothing that exists or may not do what it asked (402, 403, 404, and a CLI session's 401), or an answer to a run's question was refused (the decisions endpoint's 400, 409 and 422, which always carry a code to branch on); an object of fields, each a list of messages, when a record failed validation and nothing was saved; a list of {path, message} problems when a submitted document or input fails validation. A request without a usable API key gets a 401 Basic challenge with the plain-text body Unauthorized, not JSON.",
+        "description": "What a refused request answers with. The one key is errors, and its shape says what went wrong: a sentence when the endpoint explains the refusal in words (a parameter the operation does not take, a key already taken, a run that has already ended); an object with detail, and a code when there is one, when the request named nothing that exists or may not do what it asked (402, 403, 404, and a CLI session's 401), or an answer to a run's question was refused (the decisions endpoint's 400, 409 and 422, which always carry a code to branch on); an object of fields, each a list of messages, when a record failed validation and nothing was saved; a list of {path, message} problems when a submitted document or input fails validation. A request without a usable API key (a suspended app's or organization's included) gets a 401 Basic challenge with the plain-text body Unauthorized, not JSON; a CLI session acting on a suspended app gets a 403 with the code suspended.",
         "properties": {
           "errors": {
             "oneOf": [
@@ -4458,7 +4458,7 @@
         }
       },
       "Unauthorized": {
-        "description": "No usable API key. The key is Basic auth, so the answer is the challenge, with the plain-text body Unauthorized rather than JSON.",
+        "description": "No usable API key: none sent, one that doesn't exist or was expired, or the key of an app or organization QuBe Sync has suspended. The key is Basic auth, so the answer is the challenge, with the plain-text body Unauthorized rather than JSON.",
         "headers": {
           "WWW-Authenticate": {
             "schema": {
