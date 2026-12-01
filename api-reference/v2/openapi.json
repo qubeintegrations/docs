@@ -10729,7 +10729,7 @@
             "$ref": "#/components/schemas/WorkflowChartCondition"
           },
           "target": {
-            "description": "completed, failed, a sibling key (searched upward), or an absolute dotted path.",
+            "description": "An ending (completed, failed, or a top-level final state's key), a sibling key (searched upward), or an absolute dotted path.",
             "type": "string"
           }
         },
@@ -14442,6 +14442,78 @@
             "type": "object"
           }
         ]
+      },
+      "WorkflowChartRootStatesMap": {
+        "additionalProperties": {
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/WorkflowChartState"
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "final"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              "then": {
+                "$ref": "#/components/schemas/WorkflowChartEnding"
+              }
+            }
+          ]
+        },
+        "description": "The chart's top-level states: its steps, and its endings, each a final state.",
+        "minProperties": 1,
+        "properties": {
+          "completed": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowChartState"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "const": "success"
+                  },
+                  "type": {
+                    "const": "final"
+                  }
+                }
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowChartEnding"
+              }
+            ]
+          },
+          "failed": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowChartState"
+              },
+              {
+                "properties": {
+                  "kind": {
+                    "const": "failure"
+                  },
+                  "type": {
+                    "const": "final"
+                  }
+                }
+              },
+              {
+                "$ref": "#/components/schemas/WorkflowChartEnding"
+              }
+            ]
+          }
+        },
+        "propertyNames": {
+          "$ref": "#/components/schemas/WorkflowChartIdentifier"
+        },
+        "type": "object"
       },
       "listCharges_response_json": {
         "description": "QuBe Sync's summary of QuickBooks' answer. Only an `Error` severity from QuickBooks is `status: \"error\"` (and makes the request's `state` `error`), so a query that matched nothing is still `success`. A `Warn` severity is a `success` with `warning` beside it.",
@@ -51780,7 +51852,7 @@
         "description": "Derived from the chart; nothing here is stored or hand-written.",
         "properties": {
           "child_outcomes": {
-            "description": "Per `workflow` state, every outcome the workflow it calls declares. A called workflow's ending arrives as an ordinary `success` (a declared failure as `error`) with `response.outcome` naming it, so a state that does not branch on it carries on as though nothing unusual happened. Each has `state`, `workflow`, `outcome`, `kind` (`success` or `failure`), `description`, `handled_at` (the state, or the state enclosing it, that branches on this outcome; `root on.success` or `root on.error` when the chart's root does; null when nothing does) and `per_item` (true when the state runs once per item, so each element's ending arrives in `response.outcomes` instead). Empty when the workflow calls none, or none that is installed.",
+            "description": "Per `workflow` state, every ending the workflow it calls writes. A called workflow's ending arrives as an ordinary `success` (a named failure as `error`) with `response.outcome` naming it, so a state that does not branch on it carries on as though nothing unusual happened. Each has `state`, `workflow`, `outcome`, `kind` (`success` or `failure`), `description`, `handled_at` (the state, or the state enclosing it, that branches on this outcome; `root on.success` or `root on.error` when the chart's root does; null when nothing does) and `per_item` (true when the state runs once per item, so each element's ending arrives in `response.outcomes` instead). Empty when the workflow calls none, or none that is installed.",
             "items": {
               "type": "object"
             },
@@ -51812,7 +51884,7 @@
             "type": "array"
           },
           "outcomes": {
-            "description": "One entry per ending the run can reach: the successes, then the failures the workflow declares, then `failed`. Each has `outcome`, `kind` (`success` or `failure`), `description` and `from_states`, the states that lead there. A success carries `output_keys` and an `output_example`, and so does a declared failure with an output of its own: per key, its `values` when they are known (a key that is `${meta.outcome}` has the ending's own name), else `source`, the states whose responses feed it, with that operation's `shape` when there is one; `may_be_null` flags a key that may not be set. `completed` is listed only when something in the chart reaches it, or when the workflow declares no success of its own. A declared failure lists the `errors` it can carry; `failed` is always listed, with the messages this workflow can end with (`authored_errors`), the ones that carry a QuickBooks message or a called workflow's error through (`dynamic_errors`), and the engine's own (`engine_errors`).",
+            "description": "One entry per ending the run can reach: the successes, then the named failures the workflow writes, then `failed`. Each has `outcome`, `kind` (`success` or `failure`), `description` and `from_states`, the states that lead there. A success carries `output_keys` and an `output_example`, and so does a named failure with an output of its own: per key, its `values` when they are known (a key that is `${meta.outcome}` has the ending's own name), else `source`, the states whose responses feed it, with that operation's `shape` when there is one; `may_be_null` flags a key that may not be set. `completed` is listed only when something in the chart reaches it, or when the workflow declares no success of its own. A declared failure lists the `errors` it can carry; `failed` is always listed, with the messages this workflow can end with (`authored_errors`), the ones that carry a QuickBooks message or a called workflow's error through (`dynamic_errors`), and the engine's own (`engine_errors`).",
             "items": {
               "type": "object"
             },
@@ -56181,7 +56253,7 @@
                   ]
                 },
                 "stop_on": {
-                  "description": "Endings of the called workflow, such as [\"cancelled\"], that end the loop: the first element whose run ends in one of them is the last, and the elements after it never start -- no requests, no questions. The state then raises success with the outputs up to and including that element in response.data, their endings in response.outcomes, and response.stopped: {index, outcome}, which element ended the loop and how (absent when every element ran). Not a failure, which on_item_error decides; each name must be an outcome the called workflow declares, or completed.",
+                  "description": "Endings of the called workflow, such as [\"cancelled\"], that end the loop: the first element whose run ends in one of them is the last, and the elements after it never start -- no requests, no questions. The state then raises success with the outputs up to and including that element in response.data, their endings in response.outcomes, and response.stopped: {index, outcome}, which element ended the loop and how (absent when every element ran). Not a failure, which on_item_error decides; each name must be one of the called workflow's success endings: completed, or a top-level final state it writes.",
                   "items": {
                     "$ref": "#/components/schemas/WorkflowChartIdentifier"
                   },
@@ -56538,6 +56610,7 @@
         ],
         "properties": {
           "description": {
+            "description": "What this state does, for people. On an ending, what it means.",
             "type": "string"
           },
           "entry": {
@@ -56546,8 +56619,23 @@
           "exit": {
             "$ref": "#/components/schemas/WorkflowChartAssignMap"
           },
+          "headline": {
+            "description": "One plain sentence saying what happened when the run ends here, the `headline` of its webhook: a template, rendered with the run's context and `output` (and `error` on a failure; on `failed`, on every failure), such as \"Created \\${output.record.full_name} in QuickBooks.\" A value it names that is missing, or a template that does not render, gives the engine's own sentence instead. For people: an app never parses it.",
+            "type": "string"
+          },
+          "kind": {
+            "default": "success",
+            "description": "success: the run ends completed with this outcome. failure: the run ends failed with this outcome, `error` is whatever the transition assigned to `error`, else the description, else `ended with outcome <key>`, and a workflow calling this one receives it as an error with response.outcome set. `completed` is always a success and `failed` always a failure.",
+            "enum": [
+              "success",
+              "failure"
+            ]
+          },
           "on": {
             "$ref": "#/components/schemas/WorkflowChartEventMap"
+          },
+          "output": {
+            "description": "Template rendered against the final context when the run ends here. Defaults to \\${vars} on a success, and to no output on a failure. On `failed`, it renders only when a transition reached `failed`: when the engine fails the run itself there is `error` and no `output`. While it renders, `meta.outcome` holds this ending's key."
           },
           "type": {
             "enum": [
@@ -68541,13 +68629,9 @@
       },
       "WorkflowChart": {
         "additionalProperties": false,
-        "description": "A workflow is one JSON document: a Harel statechart whose states queue QuickBooks requests, pause for a decision from the calling app, or transform data. Qube.Workflows.Chart.validate/1 is the source of truth; this schema is documentation and a first-pass check. A run takes at most 500 transitions, then fails with fault transition_limit: a paginating loop costs about two per page, so about 250 pages a run.",
+        "description": "A workflow is one JSON document: a Harel statechart whose states queue QuickBooks requests, pause for a decision from the calling app, or transform data. A run ends at a top-level `final` state, whose key is the run's `outcome`; `completed` and `failed` exist without being written. Qube.Workflows.Chart.validate/1 is the source of truth; this schema is documentation and a first-pass check. A run takes at most 500 transitions, then fails with fault transition_limit: a paginating loop costs about two per page, so about 250 pages a run.",
         "properties": {
           "description": {
-            "type": "string"
-          },
-          "headline": {
-            "description": "One plain sentence saying what happened when the run ends `completed`, the `headline` of its webhook, rendered as a declared outcome's `headline` is. Without one the webhook says \"\\<name> completed.\"",
             "type": "string"
           },
           "initial": {
@@ -68572,45 +68656,11 @@
           "on": {
             "$ref": "#/components/schemas/WorkflowChartEventMap"
           },
-          "outcomes": {
-            "additionalProperties": {
-              "properties": {
-                "description": {
-                  "description": "What this ending means, when its key does not say it already. Optional. Shown on the canvas, in the usage contract and in the guide.",
-                  "type": "string"
-                },
-                "headline": {
-                  "description": "One plain sentence saying what happened when the run ends this way, the `headline` of its webhook: a template, rendered with the run's context and `output` (and `error` on a failure), such as \"Created \\${output.record.full_name} in QuickBooks.\" A value it names that is missing, or a template that does not render, gives the engine's own sentence instead. For people: an app never parses it.",
-                  "type": "string"
-                },
-                "kind": {
-                  "default": "success",
-                  "description": "success: the run ends completed with this outcome. failure: the run ends failed with this outcome, and a workflow calling this one receives it as an error with response.outcome set.",
-                  "enum": [
-                    "success",
-                    "failure"
-                  ]
-                },
-                "output": {
-                  "description": "Template rendered when the run ends this way, instead of the chart's own `output`. While it renders, `meta.outcome` holds the outcome key."
-                }
-              },
-              "type": "object"
-            },
-            "description": "Extra ways a run can end, beyond completed and failed. Each is a success (the default: the workflow worked as designed and this is how it ended; the run ends `completed` with this `outcome`) or, with `\"kind\": \"failure\"`, a named failure (the run ends `failed` with this `outcome`, and `error` is whatever the transition assigned to `error`, else the description, else `ended with outcome <key>`). A transition may target a declared outcome from anywhere, and no state at any level may use one of these keys.",
-            "propertyNames": {
-              "pattern": "^[a-z][a-z0-9_]{0,49}$"
-            },
-            "type": "object"
-          },
-          "output": {
-            "description": "Template evaluated against the final context when the run reaches `completed` or an outcome with no `output` of its own. Defaults to \\${vars}. While it renders, `meta.outcome` holds the outcome key."
-          },
           "states": {
-            "$ref": "#/components/schemas/WorkflowChartStatesMap"
+            "$ref": "#/components/schemas/WorkflowChartRootStatesMap"
           },
           "ui": {
-            "description": "Canvas bookkeeping for the chart itself, ignored by the engine: one entry per outcome placing its terminal node, and `transitions` placing the pills of the root's own handlers, keyed \"\\<event>|\\<index>\".",
+            "description": "Canvas bookkeeping for the chart itself, ignored by the engine: `completed` and `failed`, when the chart doesn't write them as final states, placing their ending nodes, and `transitions` placing the pills of the root's own handlers, keyed \"\\<event>|\\<index>\". A written final keeps its position in its own `ui`.",
             "type": "object"
           },
           "version": {
@@ -83497,7 +83547,7 @@
             "type": "object"
           },
           "outcome": {
-            "description": "How the run ended, once it has. With state completed: completed, or a success the workflow declares (such as cancelled) -- it worked as designed and this is how it ended. With state failed: failed, or a failure the workflow declares (such as customer_over_limit) -- something needs attention, and this names what. Null while the run is still going.",
+            "description": "How the run ended, once it has. With state completed: completed, or a success ending the workflow writes (such as cancelled) -- it worked as designed and this is how it ended. With state failed: failed, or a failure ending the workflow writes (such as customer_over_limit) -- something needs attention, and this names what. Null while the run is still going.",
             "nullable": true,
             "type": "string"
           },
@@ -83917,6 +83967,49 @@
             "type": "object"
           }
         ]
+      },
+      "WorkflowChartEnding": {
+        "description": "A top-level final state: an ending of the run, whose key is the run's `outcome`. Reaching one ends the run. `completed` and `failed` exist without being written; write either to give it a headline or an output. A transition may target an ending from anywhere, and no state inside a group may use its key. It cannot handle events, have transitions or an `exit`: it is never left. Its `entry` runs after the transition's `assign`, before `output` and `headline` render.",
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "on"
+              ]
+            },
+            {
+              "required": [
+                "always"
+              ]
+            },
+            {
+              "required": [
+                "exit"
+              ]
+            }
+          ]
+        },
+        "properties": {
+          "description": {
+            "description": "What this ending means, when its key does not say it already. Optional. Shown on the canvas, in the usage contract and in the guide.",
+            "type": "string"
+          },
+          "headline": {
+            "description": "One plain sentence saying what happened when the run ends here, the `headline` of its webhook: a template, rendered with the run's context and `output` (and `error` on a failure; on `failed`, on every failure), such as \"Created \\${output.record.full_name} in QuickBooks.\" A value it names that is missing, or a template that does not render, gives the engine's own sentence instead. For people: an app never parses it.",
+            "type": "string"
+          },
+          "kind": {
+            "default": "success",
+            "description": "success: the run ends completed with this outcome. failure: the run ends failed with this outcome, `error` is whatever the transition assigned to `error`, else the description, else `ended with outcome <key>`, and a workflow calling this one receives it as an error with response.outcome set. `completed` is always a success and `failed` always a failure.",
+            "enum": [
+              "success",
+              "failure"
+            ]
+          },
+          "output": {
+            "description": "Template rendered against the final context when the run ends here. Defaults to \\${vars} on a success, and to no output on a failure. On `failed`, it renders only when a transition reached `failed`: when the engine fails the run itself there is `error` and no `output`. While it renders, `meta.outcome` holds this ending's key."
+          }
+        }
       },
       "updatePayrollItemWorkersCompensation_response_json": {
         "description": "QuBe Sync's summary of QuickBooks' answer. Only an `Error` severity from QuickBooks is `status: \"error\"` (and makes the request's `state` `error`), so a query that matched nothing is still `success`. A `Warn` severity is a `success` with `warning` beside it.",
@@ -96046,7 +96139,7 @@
                   "type": "integer"
                 },
                 "outcome": {
-                  "description": "How the called workflow ended: completed, failed, or an outcome it declares. Null when it was cancelled.",
+                  "description": "How the called workflow ended: completed, failed, or another of its endings. Null when it was cancelled.",
                   "nullable": true,
                   "type": "string"
                 },
@@ -97734,8 +97827,47 @@
       },
       "WorkflowChartStatesMap": {
         "additionalProperties": {
-          "$ref": "#/components/schemas/WorkflowChartState"
+          "allOf": [
+            {
+              "$ref": "#/components/schemas/WorkflowChartState"
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "final"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              },
+              "then": {
+                "description": "A final inside a group finishes the group: entering it raises `done` on the group. Only an ending says how the run ends.",
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "output"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "headline"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "kind"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
         },
+        "description": "The states inside a group. None may use the key of an ending: `completed`, `failed`, or a top-level final state.",
         "minProperties": 1,
         "propertyNames": {
           "allOf": [
@@ -112194,12 +112326,12 @@
             "type": "string"
           },
           "outcome": {
-            "description": "Only on the endings: on `workflow_run.completed`, `completed` or the outcome the workflow declared; on `workflow_run.failed`, `failed` or its failure outcome; null on `workflow_run.cancelled`.",
+            "description": "Only on the endings: on `workflow_run.completed`, `completed` or the ending the workflow reached; on `workflow_run.failed`, `failed` or its failure ending; null on `workflow_run.cancelled`.",
             "nullable": true,
             "type": "string"
           },
           "output": {
-            "description": "On `workflow_run.completed`: what the workflow produced, with only the keys that ending sets (none is null; a workflow declares the output of each outcome). On `workflow_run.failed`, only when the failure outcome declares an output. Not on the other events.",
+            "description": "On `workflow_run.completed`: what the workflow produced, with only the keys that ending sets (none is null; each of a workflow's endings writes its own output). On `workflow_run.failed`, only when the failure ending writes an output. Not on the other events.",
             "type": "object"
           },
           "prompt": {
@@ -123552,7 +123684,7 @@
             }
           },
           {
-            "description": "Only runs that ended this way: completed, failed, or a key the workflow declares.",
+            "description": "Only runs that ended this way: completed, failed, or one of the workflow's endings (a top-level final state's key).",
             "in": "query",
             "name": "outcome",
             "required": false,

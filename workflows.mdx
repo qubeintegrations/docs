@@ -505,7 +505,7 @@ any QuBe Sync webhook: any `2xx` within 5 seconds.
 | --- | --- | --- |
 | `workflow_run.awaiting_input` | The run needs a decision. It carries the question in `prompt`. | Shows its `details` and `choices`, then POSTs the picked `choice` to `links.decisions` ([below](#answering-a-question)). |
 | `workflow_run.notification` | A `notify` state [sends your app data](#sending-your-app-data). The run waits for your `2xx`. | Stores `data`, deduplicating on `delivery_id`. |
-| `workflow_run.completed` | The run ended as designed: `completed`, or a success outcome the chart declares. | Branches on `outcome` and stores `output`. |
+| `workflow_run.completed` | The run ended as designed: `completed`, or another success ending the chart writes. | Branches on `outcome` and stores `output`. |
 | `workflow_run.failed` | Something needs attention: a QuickBooks error the chart doesn't handle, a named failure such as `renames_exhausted`, or a limit reached. | Shows `error.message`. What the run changed stays in QuickBooks. |
 | `workflow_run.cancelled` | Somebody stopped it: your app with `POST links.cancel`, or a person on the run's page. | Reads `cancel_reason`. Nothing is undone. |
 
@@ -517,7 +517,7 @@ what happened; never parse it) and `links` (`run` and `ui` always, `cancel` unti
 and `search` only while it asks, `search` only when the question has a record to search for).
 `workflow_run.completed` carries `outcome`, `output` (only the keys that ending sets, none null) and
 `summary`; `workflow_run.failed` carries `outcome`, `error` and `summary`, and `output` only when its failure
-outcome declares one; `workflow_run.cancelled` carries `outcome` (null), `cancel_reason` and `summary`. An
+ending writes one; `workflow_run.cancelled` carries `outcome` (null), `cancel_reason` and `summary`. An
 ending's `summary` has `ended_at`, `changes` (`action`, `kind`, the record's ids, `item`) and `decisions` (`question`, `choice`, `at`, `item`), `stopped_at`
 on a failure or a cancel, and `unconfirmed` and `notifications` when there are any; the run's own summary
 also has `side_effects`, `requests`, `calls`, `matches` and `discarded`. A run's `error` is an object:
@@ -1015,7 +1015,7 @@ paginated API.
 
 | Run `state` | What it means |
 | --- | --- |
-| <Badge color="green">`completed`</Badge> | The job went as designed. Branch on `outcome`: `completed`, or one the chart declares, such as `created`. |
+| <Badge color="green">`completed`</Badge> | The job went as designed. Branch on `outcome`: `completed`, or another ending the chart writes, such as `created`. |
 | <Badge color="red">`failed`</Badge> | Something needs attention. `outcome` is `failed` or a named failure such as `renames_exhausted`, and `error` says why. |
 | <Badge color="gray">`cancelled`</Badge> | Someone stopped it, with an optional `cancel_reason`. Nothing is undone. |
 
@@ -1024,11 +1024,11 @@ A chart's own `cancelled` ending, when your app answered `cancel`, is a *complet
 <Accordion title="Every ending's fields, and cancelling in detail" icon="table">
   | `state` | `outcome` | `output` | `error` |
   | --- | --- | --- | --- |
-  | <Badge color="green">`completed`</Badge> | `completed`, or a success outcome the chart declares: `created`, `used_existing`, `cancelled`... | The chart's `output`, or the outcome's own | `null` |
-  | <Badge color="red">`failed`</Badge> | `failed`, or a named failure the chart declares, such as `renames_exhausted` | `null`, unless the named failure declares an `output` | What went wrong, in words |
+  | <Badge color="green">`completed`</Badge> | `completed`, or another success ending the chart writes: `created`, `used_existing`, `cancelled`... | That ending's `output` | `null` |
+  | <Badge color="red">`failed`</Badge> | `failed`, or a named failure the chart writes, such as `renames_exhausted` | `null`, unless the failure ending writes an `output` | What went wrong, in words |
   | <Badge color="gray">`cancelled`</Badge> | `null` | `null` | `null`; your reason is in `cancel_reason` |
 
-  A chart can declare named failures, so your app can tell them apart by `outcome`.
+  A chart can write named failures, so your app can tell them apart by `outcome`.
   `ensure` ends `renames_exhausted` with the error `Five renames were tried and every name was taken; the
   last was "<name>".`
 

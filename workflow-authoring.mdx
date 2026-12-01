@@ -12,13 +12,35 @@ agent writes them well and a person can review them.
 
 | To | Read |
 | --- | --- |
-| Learn what a chart is made of | [Anatomy of a chart](#anatomy-of-a-chart) |
+| Learn what a chart is made of | [The smallest chart](#the-smallest-chart), [Anatomy of a chart](#anatomy-of-a-chart) |
 | Build one | [In the dashboard](#build-it-in-the-dashboard) or [with an AI assistant](#write-one-with-an-ai-assistant) |
 | Ship it | [Test it](#test-it), [Versions and publishing](#versions-and-publishing), [From sandbox to production](#from-sandbox-to-production) |
 | Reuse what's shipped | [Composing workflows](#composing-workflows), [One chart for any record type](#one-chart-for-any-record-type) |
 | Send your app data mid-run | [Sending your app data from a chart](#sending-your-app-data-from-a-chart) |
 | Identify a record by a name your app writes differently | [Matching names in a chart](#matching-names-in-a-chart) |
 | Handle what QuickBooks does | [Settling lost answers](#settling-lost-answers), [Conflicts in a chart](#conflicts-in-a-chart) |
+
+## The smallest chart
+
+A chart needs only `version`, `initial` and `states`. A run ends when a transition targets an ending: a
+top-level `final` state, whose key is the run's `outcome`. `completed` and `failed` exist without being
+written, so this chart ends `completed` without writing it. This is the floor the validator accepts; a real
+chart adds a `description` on each state, a `completed` final with a `headline` and an `output`, and usually
+a root `on.error`.
+
+```json minimal.json
+{
+  "version": 1,
+  "initial": "read",
+  "states": {
+    "read": {
+      "type": "request",
+      "operation": "company.query",
+      "on": { "success": [ { "target": "completed" } ] }
+    }
+  }
+}
+```
 
 ## Anatomy of a chart
 
@@ -62,16 +84,17 @@ stateDiagram-v2
     ```
   </Step>
   <Step title="How it can end">
-    `completed` and `failed` always exist. These two tell your app which way it worked.
+    Each ending is a top-level `final` state, and its key is the run's `outcome`. `completed` and `failed`
+    exist without being written. These two tell your app which way it worked.
 
-    ```json outcomes (abridged)
-    "outcomes": {
-      "found": {
-        "description": "A customer has this…"
-      },
-      "created": {
-        "description": "Nothing was like it…"
-      }
+    ```json endings (abridged)
+    "found": {
+      "type": "final",
+      "description": "A customer has this…"
+    },
+    "created": {
+      "type": "final",
+      "description": "Nothing was like it…"
     }
     ```
   </Step>
@@ -161,19 +184,21 @@ stateDiagram-v2
     ```
   </Step>
   <Step title="What the run returns">
-    Rendered when the run ends, from two places:
+    Each ending's `output`, rendered when the run ends there. It can read from two places; this one
+    reads `vars`:
 
     | From | Holds |
     | --- | --- |
     | `vars` | The global data context for the chart. States and transitions can `assign` values there. Here, `vars.list_id` is set by `look_up`'s "exactly that name" branch, by `ask`'s `use` answer or by `create`'s success. |
-    | `meta` | Info the run collects automatically. `meta.outcome` is the outcome it ended on, `found` or `created` ([Templates](#templates) lists the rest). |
+    | `meta` | Info the run collects automatically. `meta.outcome` is the key of the ending being rendered, `found` or `created` ([Templates](#templates) lists the rest). |
 
-    ```json output
+    ```json found's output
     "output": {
-      "outcome": "${meta.outcome}",
       "list_id": "${vars.list_id}"
     }
     ```
+
+    The webhook's `outcome` already says which ending it was, so the output doesn't repeat it.
   </Step>
 </Steps>
 
@@ -187,12 +212,6 @@ stateDiagram-v2
     "input": {
       "customer": { "type": "operation", "operation": "customer.create", "required": true,
                     "description": "The customer to add if it isn't there, exactly as you would POST it to the v2 customer.create endpoint. Its name is what is looked for." }
-    },
-    "outcomes": {
-      "found": { "description": "A customer has this name, or your app picked one. Nothing was added.",
-                 "headline": "Found ${input.customer.name} in QuickBooks." },
-      "created": { "description": "Nothing was like it, or your app said none of them is it, so the customer you sent was added.",
-                   "headline": "Added ${input.customer.name} to QuickBooks." }
     },
     "initial": "look_up",
     "on": {
@@ -243,9 +262,12 @@ stateDiagram-v2
         "on": {
           "success": [{ "description": "created", "target": "created", "assign": { "list_id": "${response.data.list_id}" } }]
         }
-      }
-    },
-    "output": { "outcome": "${meta.outcome}", "list_id": "${vars.list_id}" }
+      },
+      "found": { "type": "final", "description": "A customer has this name, or your app picked one. Nothing was added.",
+                 "headline": "Found ${input.customer.name} in QuickBooks.", "output": { "list_id": "${vars.list_id}" } },
+      "created": { "type": "final", "description": "Nothing was like it, or your app said none of them is it, so the customer you sent was added.",
+                   "headline": "Added ${input.customer.name} to QuickBooks.", "output": { "list_id": "${vars.list_id}" } }
+    }
   }
   ```
 </Accordion>
@@ -280,7 +302,7 @@ stateDiagram-v2
     | `transform` | Sets variables, then moves on (`always`). |
     | `choice` | A pure branch point (`always`). |
     | `compound` | Groups states, with its own `initial`. Catches events its children don't handle. |
-    | `final` | Only inside a compound. Entering it raises `done` on that compound. |
+    | `final` | At the top level, an ending of the run (**Endings**, below). Inside a compound, entering it raises `done` on that compound; it has no `output`, `headline` or `kind`. |
 
     Every state also takes `entry` and `exit`: assignments made when the run enters or leaves it.
     `upsert` counts its looks this way, and `add_transaction` its sends.
@@ -446,7 +468,7 @@ stateDiagram-v2
     | Key | What it does |
     | --- | --- |
     | `if` | A condition: `{"path", "op", "value"}`, combined with `all`, `any` and `not`. `op` is one of `present`, `absent`, `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `contains`, `starts_with` or `in`. |
-    | `target` | `completed`, `failed`, an outcome the chart declares, a sibling's key (searched outwards through the enclosing groups), or a dotted path such as `resolve_conflict.find_holder`. |
+    | `target` | An ending (`completed`, `failed` or a top-level final state's key), a sibling's key (searched outwards through the enclosing groups), or a dotted path such as `resolve_conflict.find_holder`. |
     | `assign` | Variables to set. |
     | `description` | Why the run takes this branch, drawn on the canvas. |
 
@@ -469,7 +491,7 @@ stateDiagram-v2
     | `input.*`, `vars.*`, `states.<path>.response` | Always. |
     | `meta.today`, `meta.now`, `meta.workflow_key`, `meta.connection_id` | Always. |
     | `meta.run_id` | Always: the run your app started, even inside a workflow it calls. |
-    | `meta.outcome` | While an output renders. |
+    | `meta.outcome` | While an ending's `output` or `headline` renders: that ending's key. |
     | `response`, `responses`, `decision` | During a transition. |
     | `each` | In a per-item `input`, a `$map` template or key, or a `$find` condition. |
 
@@ -478,7 +500,7 @@ stateDiagram-v2
     | Key | What it does |
     | --- | --- |
     | `$from` | Uses a value as the base of a map and deep-merges the map's own keys onto it. That's how `create` above passes the caller's whole customer through. |
-    | `$map` | `{"$map": "${vars.items}", "as": "item", "template": {...}}` builds a list from a list, rendering the template once per element (`each.item`, `each.index`, `each.count`). With `"key"` beside it, a template rendered per element to a string or a list of strings, it builds an object instead: each element's rendered template under its key, or under each of its keys. A later element replaces an earlier one under the same key, and an element whose key renders to nothing is left out. `add_transaction` keys its output's `references` by where each sits in the add, `"key": "${each.ref.paths}"`, so an item named on two lines is under both. |
+    | `$map` | `{"$map": "${vars.items}", "as": "item", "template": {...}}` builds a list from a list, rendering the template once per element (`each.item`, `each.index`, `each.count`). With `"key"` beside it, a template rendered per element to a string or a list of strings, it builds an object instead: each element's rendered template under its key, or under each of its keys. A later element replaces an earlier one under the same key, and an element whose key renders to nothing is left out. |
     | `$add` | `{"$add": [a, b]}` is the sum of its operands, numbers or templates that render to numbers, with nothing counting as 0: `{"$add": ["${vars.attempts}", 1]}` counts, and `-1` counts down. An operand that isn't a number fails the run. |
     | `$default` | `{"$default": [a, b]}` is the first candidate that renders to something other than nothing or an empty string: `{"$default": ["${vars.record.full_name}", "${vars.record.name}"]}` is a list record's name whatever list it came from. |
     | `$merge` | `{"$merge": [a, b]}` deep-merges objects, each onto the ones before it, the way `$from` merges a map's own keys: objects merge key by key, and lists and plain values replace. An operand that renders to nothing is skipped. `{"$merge": ["${input.invoice}", "${vars.overrides}"]}` merges two objects the run holds, where `$from` would need the second one's keys written out. |
@@ -486,21 +508,30 @@ stateDiagram-v2
     | `$refs` | `{"$refs": "${input.params}", "operation": "invoice.create"}` lists the references an add's params make, one per distinct record, each with its `kind` (`customer`, `item`, `account`, ...), `full_name`, `name`, `parent`, `list_id` and `paths`. With `"adds"` (a list of `{kind, add}`, as `ensure` takes them) and `"rules"` (kind to `ensure`, `create` or `must_exist`) beside it, each also has its `rule`, the `ensure` (`{kind, add, fields, accept}`) to send `ensure` for it, and `pick`, true when it has no add. With `"found"` beside it (the `response` of a for-each over them), each also has its `outcome`, `how` and `record`; with `"made"` too (the `response` of a for-each over the ones `found` answered `not_found`), those take its outcome and record; `"missing": true` keeps the ones still `not_found`. `"ask": true` opts into the missing-records question: each customer, vendor, other name or item under `ensure` with a name and no complete add gets an `ask`, its row (`key`, `columns`, `values`), and `"asking": true` beside `missing` keeps only those. `"answers"` (that question's answer, by row key) makes each answered one's `ensure` a read of the record picked or the add completed from its row. `"complete": true` fails the run when one is left with no add and no record picked. With `"list_ids"` instead (one per reference, in that order), it is the params with each reference replaced by its ListID. `add_transaction` is built on it. |
     | `$read` | `{"$read": "${decision.data.txn_id}", "operation": "${input.operation}"}` is the query that reads the record that add makes, whole, by its id: `{"operation": ..., "params": ...}`, its type's query by `txn_id` with the flag that asks for its lines for a transaction (`include_line_items`, or a build assembly's `include_component_line_items`), or by `list_id` for a list record. Send it from a request state with `"operation": "${vars.read.operation}"` and `"params": {"$from": "${vars.read.params}"}`. `add_transaction` reads the transaction your app names at `ask_about_add` this way. |
   </Accordion>
-  <Accordion title="Outcomes" description="kind, output" icon="flag-checkered">
-    `completed` and `failed` always exist. Declare more under `outcomes`: your app branches on the run's
-    `outcome`, so name every ending it should treat differently. No state may use an outcome's key.
+  <Accordion title="Endings" description="final, kind, output, headline" icon="flag-checkered">
+    A run ends at a top-level state with `"type": "final"`, and its key is the run's `outcome`. `completed`
+    and `failed` exist without being written. Write more: your app branches on the run's `outcome`, so name
+    every ending it should treat differently. A transition targets an ending from anywhere, and no state
+    inside a group may use an ending's key, `completed` or `failed`.
 
     | Key | What it does |
     | --- | --- |
     | `description` | Why a run can end this way, when its name doesn't already say. |
-    | `kind` | `"failure"` ends the run <Badge color="red">`failed`</Badge> with `outcome` set to the outcome's key. The run's `error` is then what the transition assigned to `error`, else the outcome's description. `ensure` declares `renames_exhausted` this way. Without it, the outcome is a success. |
-    | `output` | Rendered instead of the chart's: `ensure`'s `cancelled` returns `{"record": null, "how": null}`, whatever the run found before your app cancelled. |
+    | `kind` | `"failure"` ends the run <Badge color="red">`failed`</Badge> with `outcome` set to the ending's key. The run's `error` is then what the transition assigned to `error`, else the ending's description. `ensure` names `renames_exhausted` this way. Without it, the ending is a success. `completed` is always a success and `failed` always a failure. |
+    | `output` | What the run returns when it ends here: `ensure`'s `cancelled` returns `{"record": null, "how": null}`, whatever the run found before your app cancelled. A success without one returns every saved value (`${vars}`); a failure without one returns none. |
+    | `headline` | One plain sentence for the webhook's `headline`, rendered with the run's context and `output` (and `error` on a failure). |
+    | `entry` | Values to set as the run ends here, before `output` and `headline` render. |
 
-    A workflow that calls this one hears a success outcome as `success` and a failure as `error`, both with
+    An ending can't handle events, have transitions or an `exit`: it's never left. Write `completed` to give
+    it a `headline` and an `output`. A written `failed` may have both too: its `headline` renders on every
+    failure, with `error` in scope, and its `output` and `entry` only when a transition reaches `failed`. When QuBe Sync
+    fails the run itself, there's an `error` and no `output`.
+
+    A workflow that calls this one hears a success ending as `success` and a failure as `error`, both with
     `response.outcome` naming it.
   </Accordion>
-  <Accordion title="Descriptions" description="on states, outcomes and branches" icon="comment">
-    Every state, outcome and branching transition takes a `description`. It's drawn on the canvas and shown
+  <Accordion title="Descriptions" description="on states, endings and branches" icon="comment">
+    Every state, ending and branching transition takes a `description`. It's drawn on the canvas and shown
     in the usage contract, and it's where the chart explains itself: "a customer has that name" rather than
     "success".
   </Accordion>
@@ -816,7 +847,7 @@ other workflows, each once per reference its add makes:
 
 | The called workflow | The state raises |
 | --- | --- |
-| Ends with a success outcome | `success`, with its output in `response.data` and the outcome in `response.outcome`. A called workflow's `cancelled` is a success like any other, which is why a state that calls one branches on it, or, running it once per item, stops on it with `stop_on` as these two do. |
+| Ends with a success ending | `success`, with its output in `response.data` and the outcome in `response.outcome`. A called workflow's `cancelled` is a success like any other, which is why a state that calls one branches on it, or, running it once per item, stops on it with `stop_on` as these two do. |
 | Fails | `error`, with `response.error.message` and `response.outcome` set to `failed` or the named failure. `add_transaction` doesn't handle `ensure`'s `renames_exhausted`, so its root `error → failed` ends the run with the called workflow's message. |
 
 **Once per item.** With `each`, the state runs the workflow once per element of a list: one at a time, in
@@ -828,7 +859,7 @@ order, at most 200.
 | `as` | Where each element is: `each.<as>`, `item` by default. Its position is `each.index` and the length `each.count`. |
 | `input` | Rendered per element. |
 | `on_item_error` | `stop`, the default: the first failure raises `error` instead ("item 2 of 3: ...", the element named by `as`: `"as": "ref"` reads "reference 2 of 3"). `continue`: the others go ahead. |
-| `stop_on` | Endings of the called workflow, such as `["cancelled"]`, that end the loop: the first element whose run ends in one is the last, and the elements after it never start, so your app isn't asked about them. Each must be an outcome the called workflow declares (or `completed`), and not a failure, which `on_item_error` decides. |
+| `stop_on` | Endings of the called workflow, such as `["cancelled"]`, that end the loop: the first element whose run ends in one is the last, and the elements after it never start, so your app isn't asked about them. Each must be one of the called workflow's success endings (`completed` or a top-level final state it writes), not a failure, which `on_item_error` decides. |
 
 The state raises one `success` with the outputs in `response.data`, how each ended in `response.outcomes`, and
 failures in `response.errors`. When a `stop_on` ending ended the loop, `response.data` and `response.outcomes`
@@ -1043,12 +1074,6 @@ sent them: a key that renders to nothing is dropped, so one chart serves records
       "name": { "type": "string", "required": true, "description": "The customer's name as your app has it.", "example": "ACME, Inc." },
       "email": { "type": "string", "required": false, "description": "Its email, when your app has one: a candidate with the same email ranks first.", "example": "ap@acme.example" }
     },
-    "outcomes": {
-      "found": { "description": "One customer is the one your app meant: exactly that name, or the one your app picked. `list_id` is its ListID.",
-                 "headline": "Found ${input.name} in QuickBooks." },
-      "not_found": { "description": "Nothing in the file is that customer. Nothing was changed.",
-                     "headline": "No customer in QuickBooks is ${input.name}; nothing was changed." }
-    },
     "initial": "look_up",
     "states": {
       "look_up": {
@@ -1104,9 +1129,12 @@ sent them: a key that renders to nothing is dropped, so one chart serves records
                        "assign": { "city": "${decision.data.city}", "postal_code": "${decision.data.postal_code}" } }],
           "none": [{ "description": "your app says it isn't there", "target": "not_found" }]
         }
-      }
-    },
-    "output": { "list_id": "${vars.list_id}" }
+      },
+      "found": { "type": "final", "description": "One customer is the one your app meant: exactly that name, or the one your app picked. `list_id` is its ListID.",
+                 "headline": "Found ${input.name} in QuickBooks.", "output": { "list_id": "${vars.list_id}" } },
+      "not_found": { "type": "final", "description": "Nothing in the file is that customer. Nothing was changed.",
+                     "headline": "No customer in QuickBooks is ${input.name}; nothing was changed.", "output": {} }
+    }
   }
   ```
 </Accordion>
