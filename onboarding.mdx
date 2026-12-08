@@ -71,10 +71,8 @@ import { Request } from "/snippets/request.jsx";
 
       Realtime connections are billed at a higher rate; see [pricing](https://qubesync.com/#pricing).
 
-      Every connection's Web Connector is set to run every 10 seconds, and QuBe Sync tells a standard connection's
-      to wait, so its **Last Result** often reads "Update postponed by application". That's normal. Your customer
-      shouldn't change the "Every Min" field (leave it blank) in the Web Connector, no matter which type is chosen. This also lets you switch a
-      connection's type later without installing a new QWC file.
+      A standard connection's **Last Result** often reads "Update postponed by application". That's normal. Your
+      customer shouldn't change the "Every Min" field (leave it blank), no matter which type is chosen.
     </Accordion>
   </Step>
   <Step title="Send them to onboarding">
@@ -261,8 +259,7 @@ Showing your customer their connection status can help them self-diagnose why th
 
 When their web connector hasn't been heard from, the
 connection's `webhook_url` receives `connection.stalled` (and `connection.resumed` once it's polling again; see [Connection events](/webhooks#connection-events)). Its `connection.stall_reason` tells you what
-to tell your customer. `not_checking_in` means the Web Connector hasn't checked in when it was due (by the
-longer of 15 minutes and twice its schedule), so turn on the QuickBooks computer and check the Web Connector. `quickbooks_unavailable` means it is checking in but can't reach QuickBooks (when the app was allowed to run with QuickBooks closed, the Web Connector opens it itself, so this usually means a dialog or the wrong company file), so open QuickBooks with the correct
+to tell your customer. `not_checking_in` means the Web Connector hasn't checked in when it was due, so turn on the QuickBooks computer and check the Web Connector. `quickbooks_unavailable` means it is checking in but can't reach QuickBooks (when the app was allowed to run with QuickBooks closed, the Web Connector opens it itself, so this usually means a dialog or the wrong company file), so open QuickBooks with the correct
 company file.
 
 ## Setting a connection up again

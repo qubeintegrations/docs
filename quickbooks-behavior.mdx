@@ -1,0 +1,156 @@
+---
+title: "How QuickBooks handles transactions"
+description: "What QuickBooks does with a transaction's lines, and when a payment or credit is applied, deleted, deposited or voided: the signs and remainders it keeps, the lists it builds, the timestamps it moves, and how custom fields attach."
+---
+
+The API reference documents the fields each request takes. This page describes, in one place, what
+QuickBooks does with them: behavior we've observed on real QuickBooks Desktop, or that Intuit's
+reference states, where it says so.
+
+## Transaction lines
+
+Sales forms (invoices, estimates, sales orders, sales receipts, credit memos) keep item and
+item-group lines. Purchases (bills, checks, credit card charges and credits, item receipts, vendor
+credits) keep item, item-group and expense lines. Every line gets a `txn_line_id`, and lines come
+back in the order they were entered.
+
+Updating a transaction's lines follows QuickBooks' rule, from Intuit's reference:
+
+| To | Do this |
+| --- | --- |
+| Add a line | Send `txn_line_id` `-1` |
+| Change a line | Send its existing `txn_line_id` |
+| Remove a line | Leave it out |
+| Empty a list | Send `clear_item_lines` or `clear_expense_lines` |
+| Leave the lines alone | Send no lines |
+
+Item and group lines count as one list. A purchase's expense lines are a separate list, replaced
+only when you send `expense_line_mod`. A journal entry's `journal_line_mod` changes its lines by
+`txn_line_id` under the same rule. Intuit doesn't document how lines inside a group update, so test
+group-line updates against real QuickBooks.
+
+## Journal entries
+
+An entry whose debits and credits don't balance is refused with 3180 when it's created and 3170
+when it's updated, with the message "Transaction not in balance."
+
+An entry created with an entry-level `memo` is saved without it, and the answer carries a status
+530 warning (`The field "Memo" is not supported by this implementation.`). A `memo` on a line is
+kept.
+
+## Payments pay invoices down
+
+An `applied_to_txn_add`'s `payment_amount` lowers the invoice's `balance_remaining`. Intuit's
+reference says a `set_credit` applies a credit memo first, its `applied_amount` coming off the
+invoice's `balance_remaining` and the credit memo's `credit_remaining`, and that an
+`invoice.create` can apply credit memos with `set_credit` the same way.
+
+A `payment_amount` more than the invoice's `balance_remaining` is refused with 3210 ("You cannot
+pay more than the amount due.") and nothing is saved. A payment sent without a `ref_number` has
+none: QuickBooks doesn't number payments the way it numbers invoices.
+
+## The signs and remainders it keeps
+
+- The invoice's `applied_amount` is negative: an invoice paid 80.00 reads `-80.00`, and its
+  `balance_remaining` is its total plus `applied_amount`.
+- The part of a payment the invoice no longer needs is its `unused_payment`: a `total_amount` above
+  the `payment_amount`s keeps the rest, and `is_auto_apply: false` keeps all of it, applied to
+  nothing.
+- A payment's `unused_credits` is all the credit its customer has when you read it: what its credit
+  memos have left, plus the `unused_payment` of its other payments (never this one's), whether or
+  not this payment applied any, so it falls to 0 once that credit is applied elsewhere.
+- Each `applied_to_txn_ret` gives the invoice's `balance_remaining` and `txn_date` as they are when
+  you read the payment, not when it was made: after an `invoice.update` raises the total, a
+  payment's `balance_remaining` rises with it. Its `amount` is the payment's part only.
+- A payment of credits alone (`total_amount` `0.00`, every `applied_to_txn_add` a `set_credit` with
+  no `payment_amount`) applies the credits but creates no payment. Its answer has no `txn_id` of
+  its own: `applied_to_txn_ret` lists only each invoice's `txn_id` and `txn_type`. Read the invoice
+  or credit memo again to see what was applied, and don't store an id for that payment.
+- `receive_payment.query` returns what each payment was applied to (`applied_to_txn_ret`) only with
+  `include_line_items`. Without it, a payment that paid invoices comes back without them. The answer
+  to `receive_payment.create` always has them.
+
+## What a payment does to the invoice
+
+The invoice's `time_modified` moves to the payment's time, but its `edit_sequence` doesn't, so the
+`edit_sequence` you last read still updates it. A credit memo whose credit is applied keeps its
+`edit_sequence` the same way.
+
+In the other direction, an `invoice.update` that changes a line's `amount` (even with the total
+unchanged) or the invoice's `txn_date` moves the `time_modified` of every payment and credit memo
+applied to it, and leaves their `edit_sequence`, so a sync by `modified_date_range_filter` picks
+them up again. One that changes only the `memo` or a line's `desc` leaves them alone.
+
+## `linked_txn`
+
+QuickBooks lists linked transactions like this:
+
+| `linked_txn` | Lists |
+| --- | --- |
+| In each of a payment's `applied_to_txn_ret` | Everything else applied to that invoice, in the order it was applied. That means credit memos, applied before or after this payment (by its own `set_credit` or a payment of credits alone too), and the invoice's other payments, but never the payment itself. |
+| On the invoice: in the answer to `invoice.update`, and from `invoice.query` only with `include_linked_txns` | Everything applied to it, a payment's own credits before the payment. |
+| On a credit memo, from `credit_memo.query` with `include_linked_txns` | The invoice its credit went to (`txn_type` `Invoice`, the credit as a negative `amount`), not the payment that applied it. |
+
+Under a payment, each gives the other transaction's `txn_id`, `txn_type` (`CreditMemo` or
+`ReceivePayment`), `txn_date`, `ref_number`, `link_type` `AMTTYPE`, and what it took off the
+invoice as a negative `amount`.
+
+Every list shows what's applied when you read it, with each transaction's current `txn_date`, so a
+credit applied after a payment shows up under that payment. For the total applied to an invoice,
+read its `applied_amount`, since a payment's `linked_txn` leaves out the payment's own part.
+
+## Deleting a payment
+
+Deleting a payment (`txn.delete`) gives each invoice it paid its `balance_remaining` and
+`applied_amount` back and takes it out of the invoice's `linked_txn`. The invoice's `time_modified`
+moves to the deletion but its `edit_sequence` doesn't.
+
+## Deposits
+
+Per Intuit's reference, a payment received without a `deposit_to_account_ref` goes to Undeposited
+Funds, and `receive_payment_to_deposit.query` lists it until a deposit takes it. A `deposit.create`
+line names a payment by `payment_txn_id`, or an `account_ref` and `amount` to deposit money from
+that account, and `deposit_total` is the sum of the lines.
+
+Each payment a deposit takes gets the deposit's time as its `time_modified` and keeps its
+`edit_sequence`.
+
+## Voids
+
+Voiding an invoice (`txn_void.execute`) keeps it, with its `ref_number`, and sets its totals and
+every line's amount and quantity to 0. Each line keeps its rate, the memo gets `VOID: ` in front,
+and the invoice reads back `is_paid` true, even one nothing paid. Its `time_modified` and
+`edit_sequence` move.
+
+An invoice that payments paid is voided too: each payment keeps its `total_amount`, loses its
+`applied_to_txn_ret` for that invoice, and what it had applied there is added to its
+`unused_payment`, ready to apply to another invoice.
+
+Intuit's reference lists voids for bills, checks, credit card charges and credits, credit memos,
+item receipts, journal entries, sales receipts and vendor credits too. We've observed voids on
+invoices only.
+
+## Custom fields and private data extensions
+
+Intuit's reference sets these rules for definitions (`data_ext_def`), unique by `owner_id` and
+`data_ext_name`:
+
+| | Custom field | Private extension |
+| --- | --- | --- |
+| `owner_id` | `0` | A GUID |
+| Assigned to | Customer, Employee, Vendor or Item, and must be `STR255TYPE` | Any list or transaction type |
+| Can be deleted | No | Yes |
+
+A custom field assigned to Customer also takes a value on sales orders, and per Intuit's reference
+on credit memos, estimates, invoices and sales receipts. Its definition comes back with `data_ext_id` 0,
+`data_ext_format_string` "Any text", and `assign_to_object` listing those transactions.
+
+`data_ext.update` sets a first value too, so you don't need `data_ext.create` before it. A query
+that sends `owner_id` gets the values back as `data_ext_ret`, for those owners only. A value on a
+`txn_id` that doesn't exist is refused with 3120.
+
+<Warning>
+  **Pass `owner_id` to `data_ext_def.query` too** (0 for custom fields, your GUID for private
+  extensions). Without it QuickBooks answers status 1 "did not find a matching object" even when
+  definitions exist, so an empty answer there doesn't prove a field is missing.
+</Warning>

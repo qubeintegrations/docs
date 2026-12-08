@@ -7,22 +7,10 @@ tag: "Beta"
 
 import { Request } from "/snippets/request.jsx";
 
-Testing a QuickBooks Desktop integration has usually meant a Windows VM, a licensed copy of QuickBooks, and
-waiting minutes for the Web Connector on every change. Worse, the failures that matter most, such as a
-duplicate name, QuickBooks closed or a stale `edit_sequence`, are hard to reproduce on purpose.
-
-A **simulated connection** replaces all of that. It's a fake QuickBooks Desktop company file hosted by QuBe
-Sync, driven by the same Web Connector session code as a real connection, so your requests, webhooks and
-workflows go through the same code they will in production. It answers within seconds, and you can make it fail
-however you like.
+If you don't have your [free developer version of QuickBooks](/nfr-quickbooks) yet, or you just want to expedite your dev loop, use a simulated connection. It also lets you or your agent simulate hard-to-reproduce failures so your production code handles edge cases gracefully.
 
 <Note>
-  Simulated connections are in beta. The simulator doesn't match real QuickBooks in every case yet, and its
-  answers change as it gets closer: a change that makes it more accurate isn't treated as a breaking change.
-  The simulator's endpoints, its fault names and the `simulated` connection type are stable. A request it
-  doesn't model is answered with status 1030 rather than a guess, and the gaps we know about are listed
-  below. [Test against real QuickBooks](#then-test-against-the-real-thing) before you launch, and if an
-  answer differs from what real QuickBooks says, tell us at [support@qubesync.com](mailto:support@qubesync.com).
+  Simulated connections are in beta, and can't match real QuickBooks in every case yet. [Test against real QuickBooks](#then-test-against-the-real-thing) before you launch.
 </Note>
 
 ## Create one
@@ -59,8 +47,12 @@ curl -u "$QUBE_API_KEY:" \
 </Visibility>
 {/* agent-block:end */}
 
-It's connected as soon as it exists. There's nothing to install and no onboarding. From the CLI:
-`qube connections create --simulated --name "Test company"`. Simulated connections are never billed.
+It's connected as soon as it exists. There's nothing to install and no onboarding. Simulated connections are never billed.
+
+From the CLI:
+```bash
+qube connections create --simulated --name "Test company"
+```
 
 ## What's in the company file
 
@@ -74,21 +66,30 @@ Every simulated company starts with the same small, realistic data set, so your 
 | Accounts | Checking, Accounts Receivable, Inventory Asset, Undeposited Funds, Accounts Payable, Sales Tax Payable, Opening Balance Equity, Sales, Cost of Goods Sold, Office Supplies, Discounts Given |
 | Other lists | Terms (Net 15, Net 30, Net 60, Due on receipt), sales tax codes (Tax, Non), payment methods (Check, Cash, Visa, American Express, Discover, MasterCard, Debit Card, Gift Card, E-Check), ship methods (UPS, Federal Express, DHL, US Mail), vendor types, customer types, classes |
 
-Customers, vendors, employees, items and transactions such as invoices, bills and payments can be queried,
-added and modified. The simulator enforces QuickBooks' rules along the way: names are unique across lists
-(3100), references must exist (3140), an amount needs its two decimals (`40.00`, not `40`; 3040), and
-updates need the current `edit_sequence` (3200). As on real QuickBooks, a 3200's qbXML answer carries
-the record as it stands, current `edit_sequence` included, though the JSON answer passes on only the
-error. Values keep
-their spacing as QuickBooks keeps it: a name's double space or a note's line break comes back exactly as
-sent, and a `full_name` filter finds a record by that spelling, or by one with extra spaces, but a
-single-spaced filter does not find a double-spaced name. Iterated queries page like the real thing.
-The company, host and preferences queries answer from the company file too: its preferences are a new
-file's, with account numbers, class tracking, inventory and estimates on, one currency and sales tax off,
-and they can't be changed. Requests it doesn't model yet, such as reports, are answered with status 1030,
+Customers, vendors, employees, items and transactions such as invoices, bills and payments can be
+queried, added and modified. The simulator enforces QuickBooks' validation rules along the way:
+
+| Rule | Status |
+| --- | --- |
+| Names are unique across lists | `3100` |
+| References by name must exist | `3140` |
+| Amounts carry two decimals (`40.00`, not `40`) | `3040` |
+| Updates send the current `edit_sequence` | `3200` |
+
+Where the simulator can match real QuickBooks, it does. A `3200`'s qbXML answer carries the record as
+it stands now, current `edit_sequence` included; the JSON answer carries only the error. Values keep
+their spacing exactly as sent: a name's double space or a note's line break comes back untouched, and
+a `full_name` filter matches that spelling or one with extra spaces — but a single-spaced filter does
+not find a double-spaced name. Iterated queries page like the real thing.
+
+The company, host and preferences queries also answer from the company file. Its preferences are a
+new file's defaults: account numbers, class tracking, inventory and estimates on, one currency, sales
+tax off — and they can't be changed.
+
+Requests the simulator doesn't model yet, such as reports, are answered with status `1030`,
 "not supported by this implementation".
 
-Reset it to the starting data at any time:
+Reset the company file to the starting data at any time:
 
 <Request method="POST" path="/api/v2/connections/{connection_id}/simulator/reset" />
 
@@ -107,225 +108,6 @@ curl -u "$QUBE_API_KEY:" \
 
 </Visibility>
 {/* agent-block:end */}
-
-## Transactions and their lines
-
-Transactions keep their lines the way QuickBooks keeps them, so you can build and read line items
-against the simulator:
-
-| Transactions | Lines they keep |
-| --- | --- |
-| **Sales forms**: invoices, estimates, sales orders, sales receipts, credit memos | Item and item-group lines |
-| **Purchases**: bills, checks, credit card charges and credits, item receipts, vendor credits | `item_line_add`, `item_group_line_add` and `expense_line_add` lines |
-
-Every line gets a `txn_line_id`. A line that names an item, account, customer or item group that doesn't
-exist is refused with 3140. Queries return item, group and expense lines only with `include_line_items`
-(a journal entry's lines come back either way). Lines come back in the order QuickBooks received them.
-
-<AccordionGroup>
-  <Accordion title="Prices, amounts and totals" icon="calculator">
-    An item line with no price starts from the item's: its sales price on a sale, its purchase cost on a
-    purchase. A `quantity` and an `amount` without a price imply one. Otherwise `amount` is `quantity`
-    times the price, with a quantity of 1 when none is given. An expense line carries the `amount` you
-    send. An item-group line expands into one line per item in the group, each item's quantity times the
-    group's.
-
-    Totals come from the lines:
-
-    | Transaction | Totals |
-    | --- | --- |
-    | Invoice | `subtotal` and `balance_remaining` |
-    | Bill | `amount_due` and `open_amount` |
-    | Check or card charge | `amount` |
-    | Item receipt | `total_amount` |
-    | Vendor credit | `credit_amount` and `open_amount` |
-
-    A bill posts to Accounts Payable and falls due by its terms, or 10 days after its date.
-  </Accordion>
-  <Accordion title="Updating lines" icon="pen-to-square">
-    Updating lines follows QuickBooks' rule:
-
-    | To | Do this |
-    | --- | --- |
-    | Add a line | Send `txn_line_id` `-1` |
-    | Change a line | Send its existing `txn_line_id` |
-    | Remove a line | Leave it out |
-    | Empty a list | Send `clear_item_lines` or `clear_expense_lines` |
-    | Leave the lines alone | Send no lines |
-
-    Item and group lines count as one list. A purchase's expense lines are a separate list, replaced only
-    when you send `expense_line_mod`.
-  </Accordion>
-  <Accordion title="Journal entries" icon="scale-balanced">
-    Journal entries keep their debit and credit lines. `journal_line_mod` changes them by `txn_line_id`
-    under the same rule as other lines, and `journal_line_type` (`Debit` or `Credit`) moves a line to the
-    other side. A new line needs a type.
-
-    An entry whose debits and credits don't balance is refused with 3180 when it's created and 3170 when
-    it's updated, with the message "Transaction not in balance." Both codes and full messages match what
-    real QuickBooks answers. An entry created with an entry-level `memo` is saved without it and answered
-    with a status 530 warning (`The field "Memo" is not supported by this implementation.`), as real
-    QuickBooks does; a `memo` on a line is kept.
-  </Accordion>
-  <Accordion title="Lines inside a group" icon="layer-group">
-    Lines inside a group can be updated too: an `invoice_line_group_mod` (or a purchase's
-    `item_group_line_mod`) with its own line updates changes the group's lines by `txn_line_id` under the
-    same rule, and a new group `quantity` scales its lines. Intuit doesn't document how real QuickBooks
-    handles these updates. The simulator copies how a group behaves when it's added, so test group
-    updates against real QuickBooks too.
-  </Accordion>
-</AccordionGroup>
-
-## Payments, deposits, voids and custom fields
-
-<AccordionGroup>
-  <Accordion title="Payments" icon="money-bill">
-    Payments pay invoices down: an `applied_to_txn_add`'s `payment_amount` lowers the invoice's
-    `balance_remaining` and marks it paid at zero. A `set_credit` applies a credit memo first: its
-    `applied_amount` comes off the invoice's `balance_remaining` and the credit memo's `credit_remaining`.
-    An `invoice.create` can apply credit memos with `set_credit` the same way.
-
-    The part of a payment the invoice no longer needs is its `unused_payment`: a `total_amount` above the
-    `payment_amount`s keeps the rest, and `is_auto_apply: false` keeps all of it, applied to nothing. As on
-    real QuickBooks, a payment's `unused_credits` is all the credit its customer has when you read it: what
-    its credit memos have left, plus the `unused_payment` of its other payments (never this one's), whether
-    or not this payment applied any, so it falls to 0 once that credit is applied elsewhere. Each
-    `applied_to_txn_ret` gives the invoice's `balance_remaining` and `txn_date` as they are when you read
-    the payment, not when it was made: after an `invoice.update` raises the total, a payment's
-    `balance_remaining` rises with it. Its `amount` is the payment's part only.
-
-    A `payment_amount` more than the invoice's `balance_remaining` is refused with 3210 ("You cannot pay
-    more than the amount due.") and nothing is saved, as on real QuickBooks. The simulator caps a credit
-    at what's available and what the invoice owes, and a payment that the line's own credits leave more
-    than the invoice needs at what's left; real QuickBooks may refuse those too. A payment sent without a
-    `ref_number` has none, as on real QuickBooks, which doesn't number payments the way it numbers
-    invoices.
-  </Accordion>
-  <Accordion title="Deleting a payment" icon="trash-can">
-    Deleting a payment (`txn.delete`) gives each invoice it paid its `balance_remaining` and
-    `applied_amount` back and takes it out of the invoice's `linked_txn`. As on real QuickBooks, the
-    invoice's `time_modified` moves to the deletion but its `edit_sequence` doesn't. Credits the payment's
-    own `set_credit` applied stay applied.
-  </Accordion>
-  <Accordion title="Linked transactions" icon="link">
-    The simulator lists linked transactions as real QuickBooks lists them:
-
-    | `linked_txn` | Lists |
-    | --- | --- |
-    | In each of a payment's `applied_to_txn_ret` | Everything else applied to that invoice, in the order it was applied. That means credit memos, applied before or after this payment (by its own `set_credit` or a payment of credits alone too), and the invoice's other payments, but never the payment itself. |
-    | On the invoice: in the answer to `invoice.update`, and from `invoice.query` only with `include_linked_txns` | Everything applied to it, a payment's own credits before the payment. |
-    | On a credit memo, from `credit_memo.query` with `include_linked_txns` | The invoice its credit went to (`txn_type` `Invoice`, the credit as a negative `amount`), not the payment that applied it. |
-
-    Under a payment, each gives the other transaction's `txn_id`, `txn_type` (`CreditMemo` or
-    `ReceivePayment`), `txn_date`, `ref_number`, `link_type` `AMTTYPE`, and what it took off the invoice
-    as a negative `amount`.
-
-    Every list shows what's applied when you read it, with each transaction's current `txn_date`, so a
-    credit applied after a payment shows up under that payment. For the total applied to an invoice, read
-    its `applied_amount`, since a payment's `linked_txn` leaves out the payment's own part.
-  </Accordion>
-  <Accordion title="What a payment does to the invoice" icon="file-invoice-dollar">
-    As real QuickBooks does it, the invoice's `applied_amount` is negative (an invoice paid 80.00 reads
-    `-80.00`), and its `balance_remaining` is its total plus `applied_amount`. The invoice's
-    `time_modified` moves to the payment's time, but its `edit_sequence` doesn't, so the `edit_sequence`
-    you last read still updates it. A credit memo whose credit is applied keeps its `edit_sequence` the
-    same way.
-
-    In the other direction, an `invoice.update` that changes a line's `amount` (even with the total
-    unchanged) or the invoice's `txn_date` moves the `time_modified` of every payment and credit memo
-    applied to it, and leaves their `edit_sequence`, so a sync by `modified_date_range_filter` picks them
-    up again. One that changes only the `memo` or a line's `desc` leaves them alone.
-  </Accordion>
-  <Accordion title="Reading payments back" icon="magnifying-glass">
-    `receive_payment.query` returns what each payment was applied to (`applied_to_txn_ret`) only with
-    `include_line_items`, as real QuickBooks does. Without it, a payment that paid invoices comes back
-    without them. The answer to `receive_payment.create` always has them.
-  </Accordion>
-  <Accordion title="A payment of credits alone" icon="receipt">
-    A payment of credits alone (`total_amount` `0.00`, every `applied_to_txn_add` a `set_credit` with no
-    `payment_amount`) applies the credits but creates no payment, as in real QuickBooks. Its answer has no
-    `txn_id` of its own: `applied_to_txn_ret` lists only each invoice's `txn_id` and `txn_type`. Read the
-    invoice or credit memo again to see what was applied, and don't store an id for that payment. The
-    credit then shows as a `linked_txn` on the invoice and under each of its payments.
-  </Accordion>
-  <Accordion title="Deposits" icon="building-columns">
-    A payment received without a `deposit_to_account_ref` goes to Undeposited Funds, as in QuickBooks.
-    `receive_payment_to_deposit.query` lists it until a deposit takes it. A `deposit.create` line with a
-    `payment_txn_id` deposits that payment for its whole amount, and a line with an `account_ref` and
-    `amount` deposits money from that account. `deposit_total` is the sum of the lines.
-
-    As in real QuickBooks, each payment a deposit takes gets the deposit's time as its `time_modified` and
-    keeps its `edit_sequence`. A payment that isn't waiting to be deposited (unknown, deposited already, or
-    received straight into a bank account) is refused with 3120. Deleting a deposit puts its payments back
-    in Undeposited Funds.
-  </Accordion>
-  <Accordion title="Voids" icon="ban">
-    `txn_void.execute` keeps the transaction and sets its totals and every line's amount and quantity to
-    0, for bills, checks, credit card charges and credits, credit memos, invoices, item receipts, journal
-    entries, sales receipts and vendor credits. Each line keeps its rate, the memo gets `VOID: ` in front,
-    and a voided invoice reads back `is_paid` true, even one nothing paid. It keeps its `ref_number`.
-
-    An invoice that payments paid is voided too, as real QuickBooks does: each payment keeps its
-    `total_amount`, loses its `applied_to_txn_ret` for that invoice, and what it had applied there is added
-    to its `unused_payment`, ready to apply to another invoice. Real QuickBooks does all this for an
-    invoice; for the other types it's the simulator's reading. An unknown `txn_id`, or one of another
-    type, gets 3120.
-  </Accordion>
-  <Accordion title="Custom fields and private data extensions" icon="puzzle-piece">
-    `data_ext_def.create`, `.update`, `.delete` and `.query` keep definitions per company, unique by
-    `owner_id` and `data_ext_name`. Following Intuit's rules:
-
-    | | Custom field | Private extension |
-    | --- | --- | --- |
-    | `owner_id` | `0` | A GUID |
-    | Assigned to | Customer, Employee, Vendor or Item, and must be `STR255TYPE` | Any list or transaction type |
-    | Can be deleted | No | Yes |
-
-    A custom field assigned to Customer also reaches credit memos, estimates, invoices, sales orders and
-    sales receipts. To get one onto sales orders, assign it to Customer, or use a private extension
-    assigned to SalesOrder; the refusal says so.
-
-    `data_ext.create`, `.update` and `.delete` set and clear a value on a list object or a transaction
-    whose type the definition is assigned to. `data_ext.update` also sets a first value, as it does on
-    real QuickBooks, so you don't need `data_ext.create` before it. A query that sends `owner_id` gets the
-    values back as `data_ext_ret`, for those owners only.
-
-    <Warning>
-      **Pass `owner_id` to `data_ext_def.query` too** (0 for custom fields, your GUID for private
-      extensions). Without it QuickBooks answers status 1 "did not find a matching object" even when
-      definitions exist, so an empty answer there doesn't prove a field is missing. The simulator answers
-      the same way.
-    </Warning>
-
-    A custom field's definition comes back as real QuickBooks returns it: `data_ext_id` 0,
-    `data_ext_format_string` "Any text", and `assign_to_object` listing the transactions a Customer field
-    reaches. Refusals of what Intuit rules out (a custom field on a sales order, a value with no
-    definition) use 3180, 3170, 3100 and 3120; Intuit doesn't document those codes, so treat them as
-    approximate. An unknown `txn_id` gets 3120, as real QuickBooks answers it.
-  </Accordion>
-</AccordionGroup>
-
-The simulator doesn't model sales tax (always 0), payments against bills (bills stay open), inventory
-quantities or account balances moving, units of measure, linked transactions other than payments and
-credits applied to an invoice (`link_to_txn_id`, or a bill's `linked_txn`),
-price levels, account types (a card charge can name any account), date-driven terms, payment discounts, `is_auto_apply` (the payment is received
-unapplied), changing what an update to an invoice or payment applies, sales receipts waiting in
-Undeposited Funds, data extension values' types and required flags, or QuickBooks refusing a
-transaction with no lines. It answers 1030 rather than guess for: voiding a deposit, bill payment,
-statement charge, credit card refund or inventory adjustment, a transaction that's already void, an
-invoice with a credit memo applied to it, or a credit memo that has been applied; a data extension on
-a transaction line or on the company; and a deposit with cash back.
-
-Other differences we know of:
-
-| When | The simulator |
-| --- | --- |
-| A reference names a `list_id` that doesn't exist | Answers 3140. Real QuickBooks answers 3120 for an id, and 3140 only for a `full_name`. |
-| You delete a record that's in use, such as a customer with invoices | Lets the delete succeed. |
-| You query for deleted transactions (`txn_deleted.query`) | Always finds nothing. Deleted list records are listed by `list_deleted.query` for 90 days, as QuickBooks lists them. |
-| You merge two list records (`list_merge.execute`) | Answers 1030: merges aren't simulated. |
-| A payment is applied to a `txn_id` that doesn't exist, or a `set_credit` names a `credit_txn_id` that isn't a credit memo | Skips it without an error. |
-| A request needs a feature, such as bar codes, currencies, inventory sites or units of measure | Allows it: every simulated company allows every feature. A real company file can answer 3250 ("This feature is not enabled or not available in this version of QuickBooks") for those, and decline payroll and sales-tax-return queries. |
 
 ## Make it fail
 
@@ -362,9 +144,11 @@ curl -u "$QUBE_API_KEY:" \
 | --- | --- | --- | --- |
 | `connection_error` | `qb_closed`, `company_file_missing`, `modal_dialog`, `company_file_mismatch`, `unexpected` | The Web Connector failing to reach QuickBooks right after it signs in, before it asks for any request: QuickBooks closed for an app allowed to run only while it's open, the company file missing so QuickBooks can't be started, a dialog open, the wrong company file open, or an unexplained failure. Requests go <Badge color="orange">`retryable`</Badge>, never sent. | Until a `PUT` leaves it out |
 | `next_status` | `{"code": 3100}`, or any QuickBooks status code, with an optional `message` | QuickBooks refusing the next request with that code. | One request |
+| `next_write_status` | The same as `next_status` | QuickBooks refusing the next request that changes the company file (an add, change, delete, void or merge) with that code, saving nothing. Queries and reports before it are answered normally and leave the fault armed, so a workflow that looks a record up before it writes reaches the refused write. | The next write |
 | `next_response_error` | `"xml_error"`, or `{"hresult", "message"}` | QuickBooks failing to parse the next request. With your own `message`, the Web Connector reporting an error in place of the answer: a connection error's message leaves the request `retryable`, and any other ends a create or update [`outcome_unknown`](/error_handling#when-the-outcome-is-unknown) and a query `unexpected_error`. | One request |
 | `next_lost_response` | `true` | QuickBooks applying the next request that changes the company file (an add, change, delete, void or merge), then the Web Connector dying before it answers. Queries and reports before it are answered normally and leave the fault armed, since a lost query is simply asked again. The request ends <Badge color="purple">`timed_out`</Badge>; a workflow that sent it [settles it](/workflows#lost-answers). | The next write |
 | `next_response_too_large` | `true` | QuickBooks applying the next request, then answering it with more than the [size limit](/error_handling#when-the-answer-is-too-large) for one answer. The request ends <Badge color="red">`error`</Badge> with `error_type` `response_too_large`; a workflow that sent it sees `no_response` with reason `too_large`. Sandbox companies are too small to reach the limit otherwise. | One request |
+| `personal_data_access_denied` | `true` | A company file whose administrator hasn't let your app access personal data, which is how a real one starts. An employee update that carries `employee_payroll_info` is refused with [3261](/error_handling#quickbooks-said-no) (and, in the simulator, an employee create), and employees are read without it. Without this fault the simulator grants the access. | Until a `PUT` leaves it out |
 | `latency_ms` | `0` to `60000` | QuickBooks taking its time over each answer. | Until a `PUT` leaves it out |
 | `stalled` | `not_checking_in`, `quickbooks_unavailable` | The QuickBooks computer switched off, or QuickBooks not open: the Web Connector doesn't run, so your requests wait, and once one is waiting you get [`connection.stalled`](/webhooks#connection-events) with this `stall_reason` within seconds. Leaving it out sends `connection.resumed`, and the waiting requests are answered. | Until a `PUT` leaves it out |
 
@@ -398,9 +182,9 @@ Selected**.
 
 ### Test your stall handling
 
-A real connection stalls when your requests wait past a grace of at least 15 minutes, so the
-`stalled` fault is how you try your [`connection.stalled` and `connection.resumed`](/webhooks#connection-events)
-handler without one. Give the connection a `webhook_url`, then:
+A real connection stalls only after your requests have waited a while, so the `stalled` fault is how
+you try your [`connection.stalled` and `connection.resumed`](/webhooks#connection-events) handler without
+waiting. Give the connection a `webhook_url`, then:
 
 1. Set `{"faults": {"stalled": "not_checking_in"}}`, or `quickbooks_unavailable`, the `stall_reason` you
    want to see.
@@ -417,6 +201,74 @@ sent while nothing of yours is waiting, and `connection.resumed` also comes, wit
 delete the waiting requests. With the fault set, `POST /connections/{id}/simulator/sync` runs nothing and answers
 `"result": "stalled"`.
 
+## How faithful is it?
+
+Where we've checked an answer against real QuickBooks, the simulator gives the same one. What
+QuickBooks does is described in [How QuickBooks handles transactions](/quickbooks-behavior) and
+[error handling](/error_handling); this section covers only how the simulator differs.
+
+| Area | The simulator models |
+| --- | --- |
+| Transaction lines | Lines on sales forms, purchases and journal entries, and updating them by `txn_line_id`. |
+| Payments, credits and deposits | Applying payments and credits to invoices, deleting payments, and deposits from Undeposited Funds. |
+| Voids | `txn_void.execute` on invoices, bills, checks, card charges and credits, credit memos, item receipts, journal entries, sales receipts and vendor credits. |
+| Journal entries | Debit and credit lines, and refusing an entry that doesn't balance. |
+| Custom fields and extensions | Definitions and values per Intuit's rules. |
+| Time tracking | An employee's time is refused with 3310 until someone chooses whether it creates paychecks. Personal-data access is granted by default; the [`personal_data_access_denied`](#make-it-fail) fault shows what a real file answers. |
+
+### Where it guesses
+
+Where nothing we've observed or Intuit documents says what QuickBooks does, the simulator answers
+by its own reading. Test these against real QuickBooks too:
+
+- **Prices and totals.** An item line with no price takes the item's sales price on a sale and its
+  purchase cost on a purchase. A `quantity` and an `amount` without a price imply one; otherwise
+  `amount` is `quantity` times the price, with a quantity of 1 when none is given. Totals are the
+  sum of the lines.
+- **Item groups.** A group line expands into one line per item in the group, each item's quantity
+  times the group's. An `invoice_line_group_mod` (or a purchase's `item_group_line_mod`) changes the
+  group's lines by `txn_line_id`, and a new group `quantity` scales them.
+- **Bills** fall due by their terms, or 10 days after their date (the default of QuickBooks' bill-due
+  preference).
+- **New journal lines** need a `journal_line_type`.
+- **Voids of types other than invoices** follow what QuickBooks does to an invoice, except that a
+  journal entry gets no `VOID: ` memo. Voiding an unknown `txn_id`, or one of another type, answers
+  3120.
+- **Deposits.** A line with a `payment_txn_id` deposits the whole payment, a payment that isn't
+  waiting to be deposited is refused with 3120, and deleting a deposit puts its payments back in
+  Undeposited Funds.
+- **Deleting a payment** leaves the credits its own `set_credit` applied still applied.
+- **Custom field refusals** (a custom field on a sales order, a value with no definition) use 3180,
+  3170, 3100 and 3120. Intuit doesn't document those codes.
+
+## What it doesn't model
+
+The simulator doesn't model sales tax (always 0), payments against bills (bills stay open), inventory
+quantities or account balances moving, units of measure, linked transactions other than payments and
+credits applied to an invoice (`link_to_txn_id`, or a bill's `linked_txn`),
+price levels, account types (a card charge can name any account), date-driven terms, payment discounts, `is_auto_apply` (the payment is received
+unapplied), changing what an update to an invoice or payment applies, sales receipts waiting in
+Undeposited Funds, data extension values' types and required flags, QuickBooks refusing a
+transaction with no lines, or billing time onto an invoice (on real QuickBooks the time entry's
+`edit_sequence` then changes to the invoice's, so your next `time_tracking.update` gets 3200 with the
+[current record](/error_handling#when-the-record-changed-after-you-read-it)). It answers 1030 rather
+than guess for: voiding a deposit, bill payment, statement charge, credit card refund or inventory
+adjustment, a transaction that's already void, an invoice with a credit memo applied to it, or a
+credit memo that has been applied; a data extension on a transaction line or on the company; and a
+deposit with cash back.
+
+## Other differences we know of
+
+| When | The simulator |
+| --- | --- |
+| A reference names a `list_id` that doesn't exist | Answers 3140. Real QuickBooks answers 3120 for an id, and 3140 only for a `full_name`. |
+| You delete a record that's in use, such as a customer with invoices | Lets the delete succeed. |
+| You query for deleted transactions (`txn_deleted.query`) | Always finds nothing. Deleted list records are listed by `list_deleted.query` for 90 days, as QuickBooks lists them. |
+| You merge two list records (`list_merge.execute`) | Answers 1030: merges aren't simulated. |
+| A payment is applied to a `txn_id` that doesn't exist, or a `set_credit` names a `credit_txn_id` that isn't a credit memo | Skips it without an error. |
+| A credit is more than what's available or what the invoice owes, or a payment's own credits leave it more than the invoice needs | Caps it. Real QuickBooks may refuse it. |
+| A request needs a feature, such as bar codes, currencies, inventory sites or units of measure | Allows it: every simulated company allows every feature. A real company file can answer 3250 ("This feature is not enabled or not available in this version of QuickBooks") for those, and decline payroll and sales-tax-return queries. |
+
 ## A test plan for your integration
 
 Walk every path before your customers do:
@@ -429,6 +281,9 @@ Walk every path before your customers do:
 | Answer lost | `next_lost_response: true`, then send a create or update | Query before resending a create or update. A workflow [settles it](/workflows#lost-answers) itself |
 | Record changed before a workflow's update | A chart of your own with an update state: change the record through the API, then run the update with the `edit_sequence` from before | Answer the [conflict prompt](/workflows#conflicts): `overwrite` or `keep` |
 | Missing reference | `next_status: {code: 3140}` | Create the referenced record, or tell the user |
+| QuickBooks refuses a workflow's write | `next_write_status: {code: 3180}`, then run the workflow | Show `error.user_message`; the lookups before the write are answered normally |
+| Time for an employee with no paycheck setting | Create an employee, then a time entry for them | Handle 3310: set the employee's `use_time_data_to_create_paychecks`, or ask your customer to in QuickBooks |
+| No personal data access | `personal_data_access_denied: true`, then update an employee's `employee_payroll_info` | Handle 3261: ask the QuickBooks administrator to allow it, or have the change made in QuickBooks |
 | QuickBooks closed | `connection_error: qb_closed` | Show `error.user_message`, not resend; the answer follows once you clear the fault |
 | Company file moved or missing | `connection_error: company_file_missing` | Show `error.user_message`; your customer opens the right file or fixes the Web Connector's entry |
 | Wrong company file | `connection_error: company_file_mismatch` | Show `error.user_message` |

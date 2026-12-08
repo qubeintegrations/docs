@@ -15106,7 +15106,7 @@
             "type": "array"
           },
           "score": {
-            "description": "How alike the names are, from 0 to 1: the trigram similarity of the two names once case, accents, punctuation and company suffixes are set aside. `1.0` for an exact match. A candidate has at least 0.44 (or the `min_score` you sent), unless it's there for another reason.",
+            "description": "How alike the names are, from 0 to 1. `1.0` for an exact match. A candidate has at least 0.44 (or the `min_score` you sent), unless it's there for another reason.",
             "example": 0.86,
             "maximum": 1,
             "minimum": 0,
@@ -51884,7 +51884,7 @@
             "type": "array"
           },
           "outcomes": {
-            "description": "One entry per ending the run can reach: the successes, then the named failures the workflow writes, then `failed`. Each has `outcome`, `kind` (`success` or `failure`), `description` and `from_states`, the states that lead there. A success carries `output_keys` and an `output_example`, and so does a named failure with an output of its own: per key, its `values` when they are known (a key that is `${meta.outcome}` has the ending's own name), else `source`, the states whose responses feed it, with that operation's `shape` when there is one; `may_be_null` flags a key that may not be set. `completed` is listed only when something in the chart reaches it, or when the workflow declares no success of its own. A declared failure lists the `errors` it can carry; `failed` is always listed, with the messages this workflow can end with (`authored_errors`), the ones that carry a QuickBooks message or a called workflow's error through (`dynamic_errors`), and the engine's own (`engine_errors`).",
+            "description": "One entry per ending the run can reach: the successes, then the named failures the workflow writes, then `failed`. Each has `outcome`, `kind` (`success` or `failure`), `description` and `from_states`, the states that lead there. A success carries `output_keys` and an `output_example`, and so does a named failure with an output of its own: per key, its `values` when they are known (a key that is `${meta.outcome}` has the ending's own name), else `source`, the states whose responses feed it, with that operation's `shape` when there is one; `may_be_null` flags a key that may not be set. `completed` is listed only when something in the chart reaches it, or when the workflow writes no success ending of its own. A named failure lists the `errors` it can carry; `failed` is always listed, with the messages this workflow can end with (`authored_errors`), the ones that carry a QuickBooks message or a called workflow's error through (`dynamic_errors`), and the engine's own (`engine_errors`), and with `output_keys` and an `output_example` when the workflow writes `failed` as a final state with an output (sent only when a transition reaches `failed`).",
             "items": {
               "type": "object"
             },
@@ -62531,8 +62531,42 @@
                     "txn_id": {
                       "description": "`txn_id` is the unique QuickBooks identifier for a transaction. Use it to reference that transaction in later requests. `txn_id` values are transaction-specific and should not be reused across unrelated transaction types.",
                       "type": "string"
+                    },
+                    "type": {
+                      "description": "The kind of record deleted, as the snake_case word the query takes in `txn_del_type` (`ar_refund_credit_card` for `ARRefundCreditCard`).",
+                      "enum": [
+                        "ar_refund_credit_card",
+                        "bill",
+                        "bill_payment_check",
+                        "bill_payment_credit_card",
+                        "build_assembly",
+                        "charge",
+                        "check",
+                        "credit_card_charge",
+                        "credit_card_credit",
+                        "credit_memo",
+                        "deposit",
+                        "estimate",
+                        "inventory_adjustment",
+                        "invoice",
+                        "item_receipt",
+                        "journal_entry",
+                        "purchase_order",
+                        "receive_payment",
+                        "sales_order",
+                        "sales_receipt",
+                        "sales_tax_payment_check",
+                        "time_tracking",
+                        "transfer_inventory",
+                        "vehicle_mileage",
+                        "vendor_credit"
+                      ],
+                      "type": "string"
                     }
                   },
+                  "required": [
+                    "type"
+                  ],
                   "type": "object"
                 },
                 "type": "array"
@@ -65632,8 +65666,55 @@
                       "description": "The time when this list or transaction object was deleted.",
                       "format": "date-time",
                       "type": "string"
+                    },
+                    "type": {
+                      "description": "The kind of record deleted, as the snake_case word the query takes in `list_del_type` (`item_service` for `ItemService`).",
+                      "enum": [
+                        "account",
+                        "billing_rate",
+                        "class",
+                        "currency",
+                        "customer",
+                        "customer_msg",
+                        "customer_type",
+                        "date_driven_terms",
+                        "employee",
+                        "inventory_site",
+                        "item_discount",
+                        "item_fixed_asset",
+                        "item_group",
+                        "item_inventory",
+                        "item_inventory_assembly",
+                        "item_non_inventory",
+                        "item_other_charge",
+                        "item_payment",
+                        "item_sales_tax",
+                        "item_sales_tax_group",
+                        "item_service",
+                        "item_subtotal",
+                        "job_type",
+                        "other_name",
+                        "payment_method",
+                        "payroll_item_non_wage",
+                        "payroll_item_wage",
+                        "price_level",
+                        "sales_rep",
+                        "sales_tax_code",
+                        "ship_method",
+                        "standard_terms",
+                        "to_do",
+                        "unit_of_measure_set",
+                        "vehicle",
+                        "vendor",
+                        "vendor_type",
+                        "workers_comp_code"
+                      ],
+                      "type": "string"
                     }
                   },
+                  "required": [
+                    "type"
+                  ],
                   "type": "object"
                 },
                 "type": "array"
@@ -106369,7 +106450,7 @@
             "type": "string"
           },
           "event": {
-            "description": "`connection.connected`: the Web Connector checked in for the first time, or for the first time since Set up again. `connection.setup_cancelled`: your customer chose Cancel setup on the onboarding page. `connection.company_file_changed`: your customer chose Use a different company file on the onboarding page, so the QuickBooks ids you stored for this connection are the old file's: set them aside until you've checked them on the new file. `connection.stalled`: your requests have waited past the grace, for the reason `connection.stall_reason` gives (sent again, with the new reason, if it changes while the stall goes on). `connection.resumed`: they aren't any more.",
+            "description": "`connection.connected`: the Web Connector checked in for the first time, or for the first time since Set up again. `connection.setup_cancelled`: your customer chose Cancel setup on the onboarding page. `connection.company_file_changed`: your customer chose Use a different company file on the onboarding page, so the QuickBooks ids you stored for this connection are the old file's: set them aside until you've checked them on the new file. `connection.stalled`: your requests have waited long enough, for the reason `connection.stall_reason` gives (sent again, with the new reason, if it changes while the stall goes on). `connection.resumed`: they aren't any more.",
             "enum": [
               "connection.connected",
               "connection.setup_cancelled",
@@ -106671,7 +106752,8 @@
                       3262,
                       3263,
                       3264,
-                      3270
+                      3270,
+                      3310
                     ],
                     "type": [
                       "integer",
@@ -106683,7 +106765,7 @@
                     "type": "string"
                   },
                   "type": {
-                    "description": "A stable name for `code`, when QuBeSync recognises it. Absent otherwise: coverage widens over time, so treat this as a hint and branch on `code` if you need certainty.\n\n* `unsupported_request` (1030): The QuickBooks this connection talks to does not support this request.\n* `invalid_object_id` (3000): A ListID or TxnID in the request is not a valid id at all; the message names the field.\n* `invalid_amount` (3040): QuickBooks couldn't read an amount: it was written without its two decimals, such as 40 for 40.00, which the qbXML schema allows and QuickBooks doesn't. The message names the value and the field.\n* `string_too_long` (3070): A text value is longer than QuickBooks allows for that field; the message names the field.\n* `object_not_found` (3120): The request named a record by its ListID or TxnID, and the company file has no such record.\n* `invalid_reference` (3140): A reference names a record the company file does not have; the message says which list (Account, Item, Customer...).\n* `missing_element` (3150): QuickBooks requires an element the request left out; the message names it.\n* `in_use` (3175): The record is in use, so it cannot be added, changed or deleted right now.\n* `locked` (3176): Someone has the record open in QuickBooks, or QuickBooks is in a single-user mode (such as the Adjust Quantity/Value on Hand window) that blocks changes.\n* `cannot_save` (3180): QuickBooks refused to save the new record; the text after 'QuickBooks error message:' says why.\n* `invalid_value` (3210): A field's value is not one QuickBooks accepts; the message names the field and the value.\n* `not_authorized` (3220): QuickBooks refused the request: no permission for it, or the feature is turned off in this company file.\n* `request_not_processed` (3231): QuickBooks didn't run this request: an earlier request in the batch failed under stopOnError, or, for a request sent alone, the company file doesn't allow it.\n* `feature_not_enabled` (3250): The feature is turned off in this company file, or this edition of QuickBooks does not have it.\n* `insufficient_permission` (3260): The permission level QuickBooks granted does not allow this action.\n* `personal_data_access_denied` (3261): The application isn't allowed to read or write personal data in this company file.\n* `payroll_subscription_required` (3262): The request needs the company file to be subscribed to Intuit's payroll service.\n* `read_only_access` (3263): The application has read-only access to this company file, so it cannot add or change records.\n* `merchant_services_subscription_required` (3264): The request needs the company file to be subscribed to QuickBooks Merchant Account Services.\n* `missing_posting_account` (3270): QuickBooks needs an account to post this to, and none was given or defaulted.\n\nWhat each means and how to handle it: [Error handling](https://docs.qubesync.com/error_handling#quickbooks-said-no).",
+                    "description": "A stable name for `code`, when QuBeSync recognises it. Absent otherwise: coverage widens over time, so treat this as a hint and branch on `code` if you need certainty.\n\n* `unsupported_request` (1030): The QuickBooks this connection talks to does not support this request.\n* `invalid_object_id` (3000): A ListID or TxnID in the request is not a valid id at all; the message names the field.\n* `invalid_amount` (3040): QuickBooks couldn't read an amount: it was written without its two decimals, such as 40 for 40.00, which the qbXML schema allows and QuickBooks doesn't. The message names the value and the field.\n* `string_too_long` (3070): A text value is longer than QuickBooks allows for that field; the message names the field.\n* `object_not_found` (3120): The request named a record by its ListID or TxnID, and the company file has no such record.\n* `invalid_reference` (3140): A reference names a record the company file does not have; the message says which list (Account, Item, Customer...).\n* `missing_element` (3150): QuickBooks requires an element the request left out; the message names it.\n* `in_use` (3175): The record is in use, so it cannot be added, changed or deleted right now.\n* `locked` (3176): Someone has the record open in QuickBooks, or QuickBooks is in a single-user mode (such as the Adjust Quantity/Value on Hand window) that blocks changes.\n* `cannot_save` (3180): QuickBooks refused to save the new record; the text after 'QuickBooks error message:' says why.\n* `invalid_value` (3210): A field's value is not one QuickBooks accepts; the message names the field and the value.\n* `not_authorized` (3220): QuickBooks refused the request: no permission for it, or the feature is turned off in this company file.\n* `request_not_processed` (3231): QuickBooks didn't run this request: an earlier request in the batch failed under stopOnError, or, for a request sent alone, the company file doesn't allow it.\n* `feature_not_enabled` (3250): The feature is turned off in this company file, or this edition of QuickBooks does not have it.\n* `insufficient_permission` (3260): The permission level QuickBooks granted does not allow this action.\n* `personal_data_access_denied` (3261): The application isn't allowed to read or write personal data in this company file.\n* `payroll_subscription_required` (3262): The request needs the company file to be subscribed to Intuit's payroll service.\n* `read_only_access` (3263): The application has read-only access to this company file, so it cannot add or change records.\n* `merchant_services_subscription_required` (3264): The request needs the company file to be subscribed to QuickBooks Merchant Account Services.\n* `missing_posting_account` (3270): QuickBooks needs an account to post this to, and none was given or defaulted.\n* `employee_time_data_not_set` (3310): The employee's \"Use time data to create paychecks\" setting was never chosen, so QuickBooks won't save time for them.\n\nWhat each means and how to handle it: [Error handling](https://docs.qubesync.com/error_handling#quickbooks-said-no).",
                     "enum": [
                       "unsupported_request",
                       "invalid_object_id",
@@ -106704,7 +106786,8 @@
                       "payroll_subscription_required",
                       "read_only_access",
                       "merchant_services_subscription_required",
-                      "missing_posting_account"
+                      "missing_posting_account",
+                      "employee_time_data_not_set"
                     ],
                     "type": "string"
                   }
@@ -122087,6 +122170,23 @@
                           }
                         },
                         "type": "object"
+                      },
+                      "next_write_status": {
+                        "description": "As `next_status`, for the next request that changes the company file (an add, mod, delete, void or merge): its *Rs carries this status and nothing is saved. Queries and reports before it are answered normally and leave the fault armed, so a workflow that looks a record up before it writes reaches the refused write. Consumed once, by that write.",
+                        "properties": {
+                          "code": {
+                            "example": 3180,
+                            "type": "integer"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "personal_data_access_denied": {
+                        "description": "The QuickBooks administrator has not let the app access personal data, which is how a real company file starts. An employee create or update that carries `employee_payroll_info` is answered 3261, employees are read without their payroll info, and the preferences' `is_personal_data_access_allowed` is false. Without this fault a simulated company grants the access. Sticky until cleared: set to null or omit it.",
+                        "type": "boolean"
                       },
                       "stalled": {
                         "description": "The connection stalls, so you can test your `connection.stalled` and `connection.resumed` handling: the value is the `stall_reason` it's sent with. While it's set the Web Connector doesn't run, so your requests wait, as on a real stall; once one of them is waiting, `connection.stalled` is sent within seconds instead of after the usual grace. Sticky until cleared: set to null or omit it to send `connection.resumed` and have the waiting requests answered.",

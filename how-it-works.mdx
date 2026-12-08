@@ -159,7 +159,7 @@ The last four are final. [Error handling](/error_handling) covers what to do wit
 | `standard` | Every 5 minutes |
 | `realtime` | Every 10 seconds |
 | `simulated` | Answers within a few seconds, with no Web Connector involved |
-| Any, while QuickBooks is out of reach | Automatic runs spaced out, each wait double the last, up to 30 minutes, so it isn't retrying against a closed QuickBooks. A manual **Update Selected** is never held back. |
+| Any, while QuickBooks is out of reach | QuBe Sync spaces out the automatic runs, so the Web Connector isn't retrying against a closed QuickBooks. A manual **Update Selected** is never held back. |
 
 Choose `standard` or `realtime` with `type` when you create the connection. **Update Selected** in the Web
 Connector runs a sync immediately, whatever the schedule.
@@ -193,11 +193,10 @@ To see when a connection will next pick up requests, read it on the connection
 </ResponseField>
 
 <Note>
-  **Realtime connections in a sandbox app slow down while idle.** After 10 minutes without a request, they
-  check in once a minute; after an hour, every 5 minutes. The session that picks up the next request brings
-  them back to every 10 seconds. To run a request immediately, click **Update Selected** (a click within about 20 seconds of a scheduled run is treated as the schedule and postponed; click again). The connection's page
-  says when this is why its next check-in is minutes away, and so does `next_check_in_reason`
-  (`sandbox_idle`) on the connection.
+  **Realtime connections in a sandbox app slow down while idle.** To run a request immediately, click
+  **Update Selected** (a click within about 20 seconds of a scheduled run is treated as the schedule and
+  postponed; click again). The connection's page says when this is why its next check-in is minutes away,
+  and so does `next_check_in_reason` (`sandbox_idle`) on the connection.
 </Note>
 
 ## Security

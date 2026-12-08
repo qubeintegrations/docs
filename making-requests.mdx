@@ -461,6 +461,9 @@ The answer is the updated record, with a **new** `edit_sequence`. If the record 
 you read it, the update is refused with error 3200 (`stale_edit_sequence`): query the record again and
 retry with the fresh `edit_sequence`, or let your user decide how to manage conflicts. A [workflow](/workflows) like `upsert` can handle this for you.
 
+Updating a transaction's lines follows QuickBooks' own rules: see
+[transaction lines](/quickbooks-behavior#transaction-lines).
+
 ## Requests are pre-validated
 
 QuBe Sync validates every request against QuickBooks' schema before queuing it, so a typo fails in your

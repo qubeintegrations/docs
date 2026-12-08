@@ -202,8 +202,7 @@ And the answer says how many records qualified:
   other tier.
 </ResponseField>
 <ResponseField name="candidates_total_complete" type="boolean">
-  `false` when `candidates_total` is a lower bound: a match reads at most 50 records, the most alike first,
-  and it read that many, so more may qualify.
+  `false` when `candidates_total` is a lower bound: more records may qualify than it counted.
 </ResponseField>
 
 <Tip>
@@ -367,7 +366,7 @@ app which one is meant. The same rule as everywhere: [only use `exact` without a
 
 | | The endpoint | A `match` state |
 | --- | --- | --- |
-| How current | The index as it stands, with `index.as_of`. | Refreshes the index from QuickBooks first, unless the state says `"refresh": false` or the last refresh finished less than a minute ago, so a run that matches several names (an invoice's customer and items) waits for one refresh, not one each. A `3100` (name in use) since then makes the next match refresh anyway. |
+| How current | The index as it stands, with `index.as_of`. | Refreshes the index from QuickBooks first, unless the state says `"refresh": false` or a refresh has only just finished, so a run that matches several names (an invoice's customer and items) waits for one refresh, not one each. |
 | How it answers | At once, a `200`. | Not at once: the run waits, holding nothing, until the refresh is in, and your app hears what came of it through the run's webhooks. |
 | The first match | Refused with `name_index_building`, and starts the build. | A run whose chart, or a workflow it calls, has a `match` state starts the build as the run starts, so it overlaps the earlier steps. The run waits while the index builds. |
 | A standard connection | Refused with `matching_requires_realtime`. | A run can't start on one ([workflows run on realtime connections](/workflows#workflows-run-on-realtime-connections)). A run still going when its connection's downgrade takes effect falls back to QuickBooks' own filters, below. |
